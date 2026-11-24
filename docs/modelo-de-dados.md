@@ -107,6 +107,7 @@ erDiagram
         uuid household_id FK
         text name
         text kind "asset | liability | income | expense | equity"
+        boolean is_savings "true = caixinha"
         text emoji
         bigint goal_cents "só caixinhas"
         timestamptz archived_at
@@ -163,6 +164,13 @@ erDiagram
 5. **Dinheiro é inteiro.** `bigint` em centavos, `amount_cents <> 0`. Nunca float.
 6. **Apagar casa apaga tudo dela.** `ON DELETE CASCADE` a partir de `households`: é o que
    faz a exclusão de conta e a limpeza das casas de visitante serem de verdade.
+7. **Conta com histórico não se apaga, se arquiva.** As chaves que apontam pra `accounts`
+   bloqueiam a exclusão. Elas são `DEFERRABLE INITIALLY DEFERRED` (conferidas no
+   `COMMIT`): sem isso, apagar uma casa falhava, porque o Postgres podia apagar as contas
+   antes dos lançamentos que apontam pra elas. O teste de exclusão pegou esse bug.
+
+Todas essas regras têm teste em `api/internal/db/schema_test.go`, rodando contra um
+Postgres de verdade.
 
 ## Detalhes de implementação
 
@@ -192,7 +200,7 @@ parcelas, que vêm depois.
 
 | Decisão | Escolha | Por quê |
 |---|---|---|
-| Caixinha | Conta de ativo própria, com `goal_cents` e `emoji` | "Guardei" vira transferência: o saldo do dia a dia cai na hora e nenhuma tela precisa descontar nada à parte. |
+| Caixinha | Conta de ativo própria, marcada com `is_savings`, com `goal_cents` e `emoji` | "Guardei" vira transferência: o saldo do dia a dia cai na hora e nenhuma tela precisa descontar nada à parte. |
 | Parcelas | `installment_plans` gera um lançamento por parcela, com data futura | "Comprometido nos próximos meses" é a soma dos lançamentos futuros. Editar ou cancelar a compra mexe no plano, não em linhas soltas. |
 | Moeda | Só reais (BRL), sem coluna de moeda | Sem cotação nem conversão. Se um dia precisar, entra com uma migration. |
 | Dia do pagamento | Um por casa (`households.pay_day`) | Pra quem mora sozinho é o mesmo que por pessoa, e o herói fica simples. |
