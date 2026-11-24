@@ -101,11 +101,11 @@ func TestFluxoCompletoDoMes(t *testing.T) {
 	base := "/households/" + casa
 	t.Cleanup(func() { deleteHousehold(t, casa) })
 
-	nubank := api.mustCreate(base+"/accounts", map[string]any{"name": "Nubank", "kind": "asset", "emoji": "💜"})
+	nubank := api.mustCreate(base+"/accounts", map[string]any{"name": "Nubank", "kind": "asset", "icon": "bank"})
 	salario := api.mustCreate(base+"/accounts", map[string]any{"name": "Salário", "kind": "income"})
-	comida := api.mustCreate(base+"/accounts", map[string]any{"name": "Comida", "kind": "expense", "emoji": "🍔"})
+	comida := api.mustCreate(base+"/accounts", map[string]any{"name": "Comida", "kind": "expense", "icon": "food"})
 	viagem := api.mustCreate(base+"/accounts", map[string]any{
-		"name": "Viagem", "kind": "asset", "is_savings": true, "emoji": "🏖️", "goal_cents": 300000,
+		"name": "Viagem", "kind": "asset", "is_savings": true, "icon": "plane", "goal_cents": 300000,
 	})
 
 	tx := func(body map[string]any) int { return api.do("POST", base+"/transactions", body, nil) }
@@ -197,6 +197,8 @@ func TestRegrasDeValidacao(t *testing.T) {
 			map[string]any{"name": "comida", "kind": "expense"}, 409, "duplicate"},
 		{"caixinha que não é dinheiro", base + "/accounts",
 			map[string]any{"name": "X", "kind": "expense", "is_savings": true}, 422, "validation"},
+		{"emoji no lugar do ícone", base + "/accounts",
+			map[string]any{"name": "Lanche", "kind": "expense", "icon": "🍔"}, 422, "validation"},
 		{"casa que não existe", "/households/00000000-0000-7000-8000-000000000000/accounts",
 			map[string]any{"name": "X", "kind": "asset"}, 404, "not_found"},
 	}

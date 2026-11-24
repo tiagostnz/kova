@@ -16,7 +16,7 @@ type Account struct {
 	Name        string     `json:"name"`
 	Kind        string     `json:"kind"`
 	IsSavings   bool       `json:"is_savings"`
-	Emoji       *string    `json:"emoji"`
+	Icon        *string    `json:"icon"`
 	GoalCents   *int64     `json:"goal_cents"`
 	ArchivedAt  *time.Time `json:"archived_at"`
 	CreatedAt   time.Time  `json:"created_at"`

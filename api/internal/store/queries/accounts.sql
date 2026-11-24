@@ -1,6 +1,6 @@
 -- name: CreateAccount :one
-INSERT INTO accounts (household_id, name, kind, is_savings, emoji, goal_cents)
-VALUES (@household_id, @name, @kind, @is_savings, sqlc.narg(emoji), sqlc.narg(goal_cents))
+INSERT INTO accounts (household_id, name, kind, is_savings, icon, goal_cents)
+VALUES (@household_id, @name, @kind, @is_savings, sqlc.narg(icon), sqlc.narg(goal_cents))
 RETURNING *;
 
 -- Saldo de cada conta ativa, contando só lançamentos até @as_of (hoje).
@@ -11,7 +11,7 @@ SELECT
     a.name,
     a.kind,
     a.is_savings,
-    a.emoji,
+    a.icon,
     a.goal_cents,
     coalesce(sum(p.amount_cents) FILTER (WHERE t.occurred_on <= @as_of::date), 0)::bigint AS balance_cents
 FROM accounts a

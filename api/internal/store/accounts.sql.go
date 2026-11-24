@@ -13,9 +13,9 @@ import (
 )
 
 const createAccount = `-- name: CreateAccount :one
-INSERT INTO accounts (household_id, name, kind, is_savings, emoji, goal_cents)
+INSERT INTO accounts (household_id, name, kind, is_savings, icon, goal_cents)
 VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, household_id, name, kind, is_savings, emoji, goal_cents, archived_at, created_at
+RETURNING id, household_id, name, kind, is_savings, icon, goal_cents, archived_at, created_at
 `
 
 type CreateAccountParams struct {
@@ -23,7 +23,7 @@ type CreateAccountParams struct {
 	Name        string    `json:"name"`
 	Kind        string    `json:"kind"`
 	IsSavings   bool      `json:"is_savings"`
-	Emoji       *string   `json:"emoji"`
+	Icon        *string   `json:"icon"`
 	GoalCents   *int64    `json:"goal_cents"`
 }
 
@@ -33,7 +33,7 @@ func (q *Queries) CreateAccount(ctx context.Context, arg CreateAccountParams) (A
 		arg.Name,
 		arg.Kind,
 		arg.IsSavings,
-		arg.Emoji,
+		arg.Icon,
 		arg.GoalCents,
 	)
 	var i Account
@@ -43,7 +43,7 @@ func (q *Queries) CreateAccount(ctx context.Context, arg CreateAccountParams) (A
 		&i.Name,
 		&i.Kind,
 		&i.IsSavings,
-		&i.Emoji,
+		&i.Icon,
 		&i.GoalCents,
 		&i.ArchivedAt,
 		&i.CreatedAt,
@@ -97,7 +97,7 @@ SELECT
     a.name,
     a.kind,
     a.is_savings,
-    a.emoji,
+    a.icon,
     a.goal_cents,
     coalesce(sum(p.amount_cents) FILTER (WHERE t.occurred_on <= $1::date), 0)::bigint AS balance_cents
 FROM accounts a
@@ -119,7 +119,7 @@ type ListAccountsWithBalanceRow struct {
 	Name         string    `json:"name"`
 	Kind         string    `json:"kind"`
 	IsSavings    bool      `json:"is_savings"`
-	Emoji        *string   `json:"emoji"`
+	Icon         *string   `json:"icon"`
 	GoalCents    *int64    `json:"goal_cents"`
 	BalanceCents int64     `json:"balance_cents"`
 }
@@ -140,7 +140,7 @@ func (q *Queries) ListAccountsWithBalance(ctx context.Context, arg ListAccountsW
 			&i.Name,
 			&i.Kind,
 			&i.IsSavings,
-			&i.Emoji,
+			&i.Icon,
 			&i.GoalCents,
 			&i.BalanceCents,
 		); err != nil {

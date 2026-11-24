@@ -3,6 +3,7 @@ package httpapi
 import (
 	"errors"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -14,6 +15,10 @@ import (
 )
 
 const dateLayout = "2006-01-02"
+
+// Ícone é uma chave ("food", "plane"), não emoji. Quais chaves existem é decisão
+// do front (web/src/lib/icons.ts); a API só garante o formato, igual ao CHECK do banco.
+var iconKey = regexp.MustCompile(`^[a-z0-9-]{1,32}$`)
 
 // ---------------------------------------------------------------------------
 // Casas
@@ -79,7 +84,7 @@ type accountJSON struct {
 	Name         string    `json:"name"`
 	Kind         string    `json:"kind"`
 	IsSavings    bool      `json:"is_savings"`
-	Emoji        *string   `json:"emoji"`
+	Icon         *string   `json:"icon"` // chave do ícone (web/src/lib/icons.ts)
 	GoalCents    *int64    `json:"goal_cents"`
 	BalanceCents int64     `json:"balance_cents"`
 }
@@ -96,7 +101,7 @@ func (s *Server) createAccount(w http.ResponseWriter, r *http.Request) {
 		Name      string  `json:"name"`
 		Kind      string  `json:"kind"`
 		IsSavings bool    `json:"is_savings"`
-		Emoji     *string `json:"emoji"`
+		Icon      *string `json:"icon"`
 		GoalCents *int64  `json:"goal_cents"`
 	}
 	if !readJSON(w, r, &in) {
@@ -116,6 +121,9 @@ func (s *Server) createAccount(w http.ResponseWriter, r *http.Request) {
 	case in.GoalCents != nil && (!in.IsSavings || *in.GoalCents <= 0):
 		writeError(w, http.StatusUnprocessableEntity, "validation", "meta só vale pra caixinha e precisa ser maior que zero")
 		return
+	case in.Icon != nil && !iconKey.MatchString(*in.Icon):
+		writeError(w, http.StatusUnprocessableEntity, "validation", "ícone inválido")
+		return
 	}
 
 	a, err := store.New(s.pool).CreateAccount(r.Context(), store.CreateAccountParams{
@@ -123,7 +131,7 @@ func (s *Server) createAccount(w http.ResponseWriter, r *http.Request) {
 		Name:        name,
 		Kind:        in.Kind,
 		IsSavings:   in.IsSavings,
-		Emoji:       in.Emoji,
+		Icon:        in.Icon,
 		GoalCents:   in.GoalCents,
 	})
 	if err != nil {
@@ -131,7 +139,7 @@ func (s *Server) createAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, accountJSON{
-		ID: a.ID, Name: a.Name, Kind: a.Kind, IsSavings: a.IsSavings, Emoji: a.Emoji, GoalCents: a.GoalCents,
+		ID: a.ID, Name: a.Name, Kind: a.Kind, IsSavings: a.IsSavings, Icon: a.Icon, GoalCents: a.GoalCents,
 	})
 }
 
@@ -152,7 +160,7 @@ func (s *Server) listAccounts(w http.ResponseWriter, r *http.Request) {
 	for _, a := range rows {
 		out = append(out, accountJSON{
 			ID: a.ID, Name: a.Name, Kind: a.Kind, IsSavings: a.IsSavings,
-			Emoji: a.Emoji, GoalCents: a.GoalCents, BalanceCents: a.BalanceCents,
+			Icon: a.Icon, GoalCents: a.GoalCents, BalanceCents: a.BalanceCents,
 		})
 	}
 	writeJSON(w, http.StatusOK, out)
