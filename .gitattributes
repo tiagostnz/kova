@@ -1,0 +1,8 @@
+# Todo arquivo de texto entra e sai do repositório com quebra de linha LF,
+# independente do sistema (Windows, Mac, Linux ou o Linux do Docker).
+* text=auto eol=lf
+
+# Scripts do Windows continuam com CRLF, senão o cmd/PowerShell pode reclamar.
+*.bat  text eol=crlf
+*.cmd  text eol=crlf
+*.ps1  text eol=crlf
