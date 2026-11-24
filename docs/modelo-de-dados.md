@@ -1,0 +1,203 @@
+# Modelo de dados
+
+> Passo 2. As decisões tomadas estão no fim, com o motivo de cada uma.
+
+## A ideia em uma frase
+
+Todo dinheiro mora numa **conta**, e todo movimento é um **lançamento** que tira de uma
+conta e põe em outra. A soma de cada lançamento é sempre zero: dinheiro não aparece nem
+some, só muda de lugar.
+
+## Contas: o que a pessoa vê vs. o que o banco guarda
+
+O ledger tem 5 tipos de conta. A pessoa nunca vê esses nomes.
+
+| Tipo (`kind`) | Na tela aparece como | Exemplos |
+|---|---|---|
+| `asset` (ativo) | "Meu dinheiro", caixinhas | Nubank, Inter, carteira, caixinha "Viagem 🏖️" |
+| `liability` (passivo) | "Cartões" | Cartão Nubank |
+| `income` (receita) | categorias de entrada | Salário, Freela, Pix recebido |
+| `expense` (despesa) | categorias de gasto | Comida, Transporte, Assinaturas |
+| `equity` (patrimônio) | nunca aparece | "Saldo inicial", usado só quando a conta é criada |
+
+**Categoria é uma conta.** "Comida" é uma conta de despesa. Isso deixa os relatórios
+triviais: "quanto gastei com comida" é o saldo da conta Comida no período.
+
+## Como cada ação vira lançamento
+
+Valores em centavos. Positivo = débito, negativo = crédito. A soma de cada lançamento é 0.
+
+**"Entrou": salário de R$ 2.000 no Nubank**
+
+| Conta | Valor |
+|---|---|
+| Nubank (ativo) | +200000 |
+| Salário (receita) | −200000 |
+
+**"Saiu": almoço de R$ 30 no débito**
+
+| Conta | Valor |
+|---|---|
+| Comida (despesa) | +3000 |
+| Nubank (ativo) | −3000 |
+
+**"Guardei": R$ 100 na caixinha Viagem**
+
+| Conta | Valor |
+|---|---|
+| Caixinha Viagem (ativo) | +10000 |
+| Nubank (ativo) | −10000 |
+
+Repara que "guardei" não é gasto: o dinheiro continua seu, só mudou de lugar.
+É o mesmo formato de uma transferência entre bancos, e isso resolve o problema de
+contar o Pix Nubank → Inter duas vezes.
+
+**Compra no cartão e pagamento da fatura**
+
+| Conta | Valor | |
+|---|---|---|
+| Comida (despesa) | +5000 | compra de R$ 50 |
+| Cartão Nubank (passivo) | −5000 | |
+| Cartão Nubank (passivo) | +5000 | pagamento da fatura |
+| Nubank (ativo) | −5000 | |
+
+O gasto é contado uma vez só, na compra. Pagar a fatura é só quitar uma dívida.
+
+## Diagrama
+
+```mermaid
+erDiagram
+    users ||--o{ household_members : "participa"
+    households ||--o{ household_members : "tem"
+    users ||--o{ user_features : "libera"
+    households ||--o{ accounts : "tem"
+    households ||--o{ transactions : "tem"
+    transactions ||--|{ postings : "2 ou mais"
+    accounts ||--o{ postings : "recebe"
+    households ||--o{ import_batches : "tem"
+    import_batches ||--o{ transactions : "gerou"
+    households ||--o{ installment_plans : "tem"
+    installment_plans ||--|{ transactions : "gera as parcelas"
+
+    users {
+        uuid id PK
+        text auth_subject UK "id no provedor de login; nulo pro visitante"
+        text name
+        text email
+        timestamptz created_at
+    }
+    user_features {
+        uuid user_id PK,FK
+        text feature PK "ex.: agent, pluggy_live"
+    }
+    households {
+        uuid id PK
+        text name
+        smallint pay_day "dia do pagamento, pro herói"
+        boolean is_demo
+        timestamptz expires_at "só casas de visitante"
+    }
+    household_members {
+        uuid household_id PK,FK
+        uuid user_id PK,FK
+        text role "admin | editor | viewer"
+    }
+    accounts {
+        uuid id PK
+        uuid household_id FK
+        text name
+        text kind "asset | liability | income | expense | equity"
+        text emoji
+        bigint goal_cents "só caixinhas"
+        timestamptz archived_at
+    }
+    transactions {
+        uuid id PK
+        uuid household_id FK
+        date occurred_on
+        text description
+        text source "manual | import | pluggy | demo"
+        text idempotency_key UK "por casa"
+        uuid import_batch_id FK
+        uuid installment_plan_id FK
+        smallint installment_number "1 de 10, 2 de 10..."
+        uuid created_by FK
+    }
+    installment_plans {
+        uuid id PK
+        uuid household_id FK
+        text description
+        bigint total_cents
+        smallint installments
+        date first_due_on
+        uuid expense_account_id FK "categoria"
+        uuid card_account_id FK "cartão"
+    }
+    postings {
+        uuid id PK
+        uuid household_id FK
+        uuid transaction_id FK
+        uuid account_id FK
+        bigint amount_cents "nunca zero"
+    }
+    import_batches {
+        uuid id PK
+        uuid household_id FK
+        uuid account_id FK
+        text format "csv | ofx"
+        int row_count
+    }
+```
+
+## As garantias que ficam no banco (não só no código)
+
+1. **Lançamento sempre fecha em zero.** Um `CHECK` só enxerga uma linha por vez, então
+   isso vira um *constraint trigger* `DEFERRABLE INITIALLY DEFERRED`: o Postgres confere a
+   soma no `COMMIT`, depois que todas as linhas do lançamento foram inseridas.
+2. **Mínimo de 2 linhas por lançamento.** Verificado no mesmo trigger.
+3. **Nada cruza de casa.** `postings` guarda `household_id` e usa chave estrangeira
+   composta `(account_id, household_id)` → `accounts(id, household_id)`. Assim é
+   impossível, pelo banco, um lançamento da casa A mexer numa conta da casa B.
+4. **Sem duplicata na importação.** `UNIQUE (household_id, idempotency_key)`. Importar o
+   mesmo extrato duas vezes não cria nada novo.
+5. **Dinheiro é inteiro.** `bigint` em centavos, `amount_cents <> 0`. Nunca float.
+6. **Apagar casa apaga tudo dela.** `ON DELETE CASCADE` a partir de `households`: é o que
+   faz a exclusão de conta e a limpeza das casas de visitante serem de verdade.
+
+## Detalhes de implementação
+
+- IDs em **UUID v7** (`uuidv7()` do Postgres 18): únicos como UUID, mas ordenados por
+  tempo, o que é melhor pros índices.
+- Saldo de uma conta = `SUM(amount_cents)` das suas linhas. Sem coluna de saldo
+  guardada, pra não ter dois lugares dizendo coisas diferentes. Se ficar lento, cache depois.
+- Datas de lançamento em `date` (o dia importa, a hora não). Datas de sistema em
+  `timestamptz`.
+- `household_id` em toda tabela de dados: é o que permite, mais tarde, ligar o
+  Row Level Security do Postgres.
+
+## O herói: "quanto ainda posso gastar até o próximo pagamento"
+
+```
+saldo das contas do dia a dia (ativos que não são caixinha)
+− fatura do cartão que vence antes do pagamento
+− contas fixas previstas até o pagamento
+− parcelas que vencem até o pagamento
+− quanto planeja guardar nas caixinhas este mês
+```
+
+A fase 1a calcula só a primeira e a segunda linha. As outras dependem de recorrências e
+parcelas, que vêm depois.
+
+## Decisões tomadas
+
+| Decisão | Escolha | Por quê |
+|---|---|---|
+| Caixinha | Conta de ativo própria, com `goal_cents` e `emoji` | "Guardei" vira transferência: o saldo do dia a dia cai na hora e nenhuma tela precisa descontar nada à parte. |
+| Parcelas | `installment_plans` gera um lançamento por parcela, com data futura | "Comprometido nos próximos meses" é a soma dos lançamentos futuros. Editar ou cancelar a compra mexe no plano, não em linhas soltas. |
+| Moeda | Só reais (BRL), sem coluna de moeda | Sem cotação nem conversão. Se um dia precisar, entra com uma migration. |
+| Dia do pagamento | Um por casa (`households.pay_day`) | Pra quem mora sozinho é o mesmo que por pessoa, e o herói fica simples. |
+
+Consequência das parcelas: **lançamento com data futura é "previsto"**. Saldo de hoje
+soma só `occurred_on <= hoje`; o que é futuro aparece como comprometido.
+Quando o total não divide certinho (R$ 100,00 em 3x = 33,33 + 33,33 + 33,34), os
+centavos que sobram vão na última parcela, pra soma bater exatamente com `total_cents`.
