@@ -1,28 +1,48 @@
 // Ponto de entrada da API.
-// Por enquanto só sobe um servidor HTTP com /health, pra provar que o back roda.
 package main
 
 import (
-	"encoding/json"
+	"context"
 	"log"
 	"net/http"
 	"os"
+	"time"
+	_ "time/tzdata" // embute os fusos no binário (o Windows não tem a base do Go)
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"financas/api/internal/db"
+	"financas/api/internal/httpapi"
 )
 
 func main() {
-	port := os.Getenv("PORT")
-	if port == "" {
-		port = "8080"
+	// Sem login ainda (passo 7): por padrão só aceita conexão desta máquina.
+	// Porta 4000 porque a 8080 costuma estar ocupada (no PC de dev, pelo Steam).
+	addr := os.Getenv("ADDR")
+	if addr == "" {
+		addr = "localhost:4000"
 	}
 
-	mux := http.NewServeMux()
+	loc, err := time.LoadLocation("America/Sao_Paulo")
+	if err != nil {
+		log.Fatal(err)
+	}
 
-	// Rota de saúde: usada por Docker, deploy e monitoramento pra saber se a API está viva.
-	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
-	})
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, db.URL())
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer pool.Close()
+	if err := pool.Ping(ctx); err != nil {
+		log.Fatalf("banco não respondeu: %v", err)
+	}
 
-	log.Printf("API ouvindo em :%s", port)
-	log.Fatal(http.ListenAndServe(":"+port, mux))
+	srv := &http.Server{
+		Addr:              addr,
+		Handler:           httpapi.New(pool, loc).Routes(),
+		ReadHeaderTimeout: 5 * time.Second,
+	}
+	log.Printf("API ouvindo em http://%s", addr)
+	log.Fatal(srv.ListenAndServe())
 }
