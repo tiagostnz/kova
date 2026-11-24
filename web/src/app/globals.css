@@ -1,26 +1,249 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/*
+ * Tema escuro automático: segue a configuração do aparelho (prefers-color-scheme).
+ * O shadcn por padrão usa uma classe .dark; aqui trocamos pela media query.
+ */
+@custom-variant dark (@media (prefers-color-scheme: dark));
+
+/* ==========================================================================
+ * DESIGN TOKENS — é aqui que o visual do app inteiro muda.
+ *
+ * Paleta do pôster "come back":
+ *   #15121C  noite         — fundo do escuro
+ *   #1D1926  noite 2       — cards do escuro
+ *   #2A2433  linha         — bordas do escuro
+ *   #7AA2FF  azul elétrico — "entrou" e links no escuro
+ *   #3E63FF  azul          — destaque do claro
+ *   #4B2BB8  violeta       — degradê da logo
+ *   #FF6A1F  brasa         — degradê da logo
+ *   #FFB04A  âmbar         — destaque do escuro
+ *   #FFF1DF  creme         — texto do escuro
+ *
+ * ESCURO = a versão bonita: noite, âmbar, logo em degradê.
+ * CLARO  = a versão fácil de ler: fundo claro, azul, sem efeito nenhum.
+ * ========================================================================== */
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* Paleta crua: use os tokens de propósito abaixo, não estes, nos componentes. */
+  --night: #15121c;
+  --night-2: #1d1926;
+  --night-3: #241f2d;
+  --line: #2a2433;
+  --electric: #7aa2ff;
+  --blue: #3e63ff;
+  --violet: #4b2bb8;
+  --ember: #ff6a1f;
+  --amber: #ffb04a;
+  --cream: #fff1df;
+  --day: #faf7f2;
+  --ink: #15121c;
+  --graphite: #6e6878;
+
+  /* ---------- CLARO (padrão) ---------- */
+  --background: var(--day);
+  --foreground: var(--ink);
+  --card: #ffffff;
+  --card-foreground: var(--ink);
+  --popover: #ffffff;
+  --popover-foreground: var(--ink);
+  --primary: var(--blue);
+  --primary-foreground: #ffffff;
+  --secondary: #efeaf0;
+  --secondary-foreground: var(--ink);
+  --muted: #f2eef3;
+  --muted-foreground: var(--graphite);
+  --accent: #efeaf0;
+  --accent-foreground: var(--ink);
+  --destructive: #c62828; /* só pra erro de verdade, sempre com ícone e texto */
+  --border: #e6e0e8;
+  --input: #d9d2dc;
+  --ring: var(--blue);
+  --chart-1: var(--blue);
+  --chart-2: var(--violet);
+  --chart-3: var(--ember);
+  --chart-4: var(--amber);
+  --chart-5: var(--graphite);
+
+  /* Tokens do app (não existem no shadcn). */
+  --hairline: #eee9f0; /* divisórias leves */
+  --highlight: #e9eeff; /* fundo suave de destaque (aba ativa, ícones de estado) */
+  --highlight-foreground: #2b44c9;
+  --chip: var(--blue); /* selo "R$ 89 por dia" */
+  --chip-foreground: #ffffff;
+  --chip-border: var(--blue);
+  --cta: var(--blue); /* botão de adicionar */
+  --cta-foreground: #ffffff;
+  --progress: var(--blue); /* barras de progresso */
+  --progress-track: #ece7ee;
+  --money-in: var(--blue); /* "entrou": cor + ícone + sinal, nunca só cor */
+  --skeleton: #ece7ee;
+  /* A logo no claro é só tinta; no escuro ganha o degradê do pôster. */
+  --brand-fill: var(--ink);
+
+  --outline: 1px; /* espessura das bordas */
+  --radius: 0.875rem;
+
+  /* Movimento. Zerado automaticamente com prefers-reduced-motion (lá embaixo). */
+  --dur-fast: 150ms;
+  --dur-base: 300ms;
+  --dur-slow: 900ms; /* número contando, caixinha enchendo */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
+/* ---------- ESCURO: a versão bonita ---------- */
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --background: var(--night);
+    --foreground: var(--cream);
+    --card: var(--night-2);
+    --card-foreground: var(--cream);
+    --popover: var(--night-2);
+    --popover-foreground: var(--cream);
+    --primary: var(--electric);
+    --primary-foreground: var(--night);
+    --secondary: var(--night-3);
+    --secondary-foreground: var(--cream);
+    --muted: var(--night-3);
+    --muted-foreground: #a79fb3;
+    --accent: var(--night-3);
+    --accent-foreground: var(--cream);
+    --destructive: #ff8a80;
+    --border: var(--line);
+    --input: var(--line);
+    --ring: var(--amber);
+
+    --hairline: var(--line);
+    --highlight: var(--night-3);
+    --highlight-foreground: var(--amber);
+    --chip: transparent;
+    --chip-foreground: var(--amber);
+    --chip-border: var(--amber);
+    --cta: var(--amber);
+    --cta-foreground: var(--night);
+    --progress: var(--amber);
+    --progress-track: var(--night-3);
+    --money-in: var(--electric);
+    --skeleton: var(--night-3);
+    --brand-fill: linear-gradient(180deg, var(--electric), var(--blue) 40%, var(--ember) 75%, var(--amber));
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0ms;
+    --dur-base: 0ms;
+    --dur-slow: 0ms;
+  }
+}
+
+/* Expõe os tokens como classes do Tailwind (bg-chip, text-money-in, ...). */
+@theme inline {
+  --font-sans: var(--font-inter);
+  --font-display: var(--font-unbounded); /* logo, números grandes, títulos */
+  --font-mono: ui-monospace, monospace;
+  --font-heading: var(--font-unbounded);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+
+  --color-hairline: var(--hairline);
+  --color-highlight: var(--highlight);
+  --color-highlight-foreground: var(--highlight-foreground);
+  --color-chip: var(--chip);
+  --color-chip-foreground: var(--chip-foreground);
+  --color-chip-border: var(--chip-border);
+  --color-cta: var(--cta);
+  --color-cta-foreground: var(--cta-foreground);
+  --color-progress: var(--progress);
+  --color-progress-track: var(--progress-track);
+  --color-money-in: var(--money-in);
+  --color-skeleton: var(--skeleton);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+}
+
+/* Barra enchendo da esquerda pra direita (caixinhas, ciclo do mês). */
+@keyframes fill-in {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@utility animate-fill {
+  transform-origin: left;
+  animation: fill-in var(--dur-slow) var(--ease-out) both;
+}
+
+/*
+ * Texto da marca: cor sólida no claro, degradê do pôster no escuro.
+ * Usa --brand-fill como fundo recortado no formato das letras.
+ */
+@utility text-brand {
+  background: var(--brand-fill);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/*
+ * Borda padrão: ink-border aplica a espessura do token --outline.
+ * O nome NÃO começa com "border-" de propósito: o cn() acharia que é uma cor
+ * (como border-border) e descartaria uma das duas classes.
+ */
+@utility ink-border {
+  border-width: var(--outline);
+  border-style: solid;
+}
+
+@utility ink-border-t {
+  border-top-width: var(--outline);
+  border-top-style: solid;
+}
+
+@utility ink-border-r {
+  border-right-width: var(--outline);
+  border-right-style: solid;
 }
