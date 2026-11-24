@@ -1,11 +1,17 @@
 // Tudo que a tela inicial precisa, num lugar só.
-// Hoje vem dos dados falsos; no passo 6 vira chamada pra API em Go.
+//
+// De onde vêm os dados:
+// - com ANNONA_HOUSEHOLD_ID no web/.env.local: da API em Go (dados de verdade);
+// - sem ele: dos dados falsos (mock.ts), pra dar pra mexer no visual sem subir banco.
+// Se a casa estiver configurada e a API cair, a tela mostra erro. Nunca troca
+// em silêncio pro falso: número errado de dinheiro é pior que tela de erro.
 
 import "server-only"
 
 import { connection } from "next/server"
 
-import type { Account, Transaction } from "@/lib/api/types"
+import { apiGet } from "@/lib/api/client"
+import type { Account, Household, Transaction } from "@/lib/api/types"
 import { todayISO } from "@/lib/dates"
 import { computeHero, type Hero } from "@/lib/hero"
 import { mockAccounts, mockHousehold, mockTransactions } from "./mock"
@@ -27,8 +33,29 @@ export type HomeData = {
  *   /?estado=erro         a busca falha (mostra a tela de erro)
  *   /?estado=negativo     o cartão passou do saldo
  *   /?estado=sem-pagamento  dia do pagamento não configurado
+ * Funcionam por cima dos dados de verdade ou dos falsos.
  */
 export type DevState = "carregando" | "vazio" | "erro" | "negativo" | "sem-pagamento"
+
+/** Quantos lançamentos a tela inicial mostra. */
+const RECENT_LIMIT = 6
+
+type Source = { household: Household; accounts: Account[]; recent: Transaction[] }
+
+async function fromApi(householdId: string): Promise<Source> {
+  const base = `/households/${encodeURIComponent(householdId)}`
+  // As três buscas são independentes: em paralelo, a tela espera só a mais lenta.
+  const [household, accounts, recent] = await Promise.all([
+    apiGet<Household>(base),
+    apiGet<Account[]>(`${base}/accounts`),
+    apiGet<Transaction[]>(`${base}/transactions/recent?limit=${RECENT_LIMIT}`),
+  ])
+  return { household, accounts, recent }
+}
+
+function fromMock(today: string): Source {
+  return { household: mockHousehold, accounts: mockAccounts, recent: mockTransactions(today) }
+}
 
 export async function getHomeData(devState?: DevState): Promise<HomeData> {
   // Dados de finanças são por pessoa e por dia: nunca pré-renderizar no build.
@@ -40,20 +67,33 @@ export async function getHomeData(devState?: DevState): Promise<HomeData> {
   if (state === "carregando") await new Promise((r) => setTimeout(r, 3000))
   if (state === "erro") throw new Error("Falha simulada ao buscar os dados da casa")
 
-  let accounts = mockAccounts
-  let recent = mockTransactions(today)
-  let payDay = mockHousehold.pay_day
+  const householdId = process.env.ANNONA_HOUSEHOLD_ID
+  const source = householdId ? await fromApi(householdId) : fromMock(today)
+
+  let { accounts, recent } = source
+  let payDay = source.household.pay_day
 
   if (state === "vazio") {
     accounts = []
     recent = []
   }
   if (state === "negativo") {
-    accounts = accounts.map((a) => (a.kind === "liability" ? { ...a, balance_cents: -280000 } : a))
+    // A fatura passa R$ 300 do que tem nas contas, seja qual for o saldo de verdade.
+    const spendable = accounts
+      .filter((a) => a.kind === "asset" && !a.is_savings)
+      .reduce((sum, a) => sum + a.balance_cents, 0)
+    let first = true
+    accounts = accounts.map((a) => {
+      if (a.kind !== "liability") return a
+      const balance = first ? -(spendable + 30000) : 0
+      first = false
+      return { ...a, balance_cents: balance }
+    })
   }
   if (state === "sem-pagamento") payDay = null
 
   return {
+    // Ainda sem login (fase 1b): o nome vem do usuário logado quando ele existir.
     userName: "Tiago",
     today,
     hero: computeHero(accounts, payDay, today),

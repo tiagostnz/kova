@@ -1,5 +1,5 @@
 // Formatos devolvidos pela API em Go (api/internal/httpapi/handlers.go).
-// Mantenha os dois lados iguais: o passo 6 troca os dados falsos por fetch.
+// Mantenha os dois lados iguais: quem busca é web/src/lib/api/client.ts.
 
 export type AccountKind = "asset" | "liability" | "income" | "expense" | "equity"
 
