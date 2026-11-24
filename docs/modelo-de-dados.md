@@ -108,7 +108,7 @@ erDiagram
         text name
         text kind "asset | liability | income | expense | equity"
         boolean is_savings "true = caixinha"
-        text emoji
+        text icon "chave do ícone, ex.: food"
         bigint goal_cents "só caixinhas"
         timestamptz archived_at
     }
@@ -200,7 +200,7 @@ parcelas, que vêm depois.
 
 | Decisão | Escolha | Por quê |
 |---|---|---|
-| Caixinha | Conta de ativo própria, marcada com `is_savings`, com `goal_cents` e `emoji` | "Guardei" vira transferência: o saldo do dia a dia cai na hora e nenhuma tela precisa descontar nada à parte. |
+| Caixinha | Conta de ativo própria, marcada com `is_savings`, com `goal_cents` e `icon` | "Guardei" vira transferência: o saldo do dia a dia cai na hora e nenhuma tela precisa descontar nada à parte. |
 | Parcelas | `installment_plans` gera um lançamento por parcela, com data futura | "Comprometido nos próximos meses" é a soma dos lançamentos futuros. Editar ou cancelar a compra mexe no plano, não em linhas soltas. |
 | Moeda | Só reais (BRL), sem coluna de moeda | Sem cotação nem conversão. Se um dia precisar, entra com uma migration. |
 | Dia do pagamento | Um por casa (`households.pay_day`) | Pra quem mora sozinho é o mesmo que por pessoa, e o herói fica simples. |

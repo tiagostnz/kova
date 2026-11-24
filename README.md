@@ -1,4 +1,4 @@
-# financas (nome provisório)
+# Annona
 
 App de finanças pessoais para quem está começando a ganhar dinheiro.
 Por baixo, um ledger de partidas dobradas; por cima, só "entrou, saiu, guardei".
@@ -84,6 +84,14 @@ DATABASE_URL="postgres://financas:financas_dev@localhost:5432/financas?sslmode=d
 
 Sem `DATABASE_URL`, só os testes que não precisam de banco rodam (`internal/ledger`).
 
+No front (formatação em reais, datas no fuso de Brasília e o cálculo do herói):
+
+```bash
+cd web
+npm test
+```
+
 ## Documentação
 
 - [Modelo de dados](docs/modelo-de-dados.md): o ledger, as tabelas e o porquê de cada decisão.
+- [Front](docs/front.md): tokens de design, onde mexer no visual e como ver cada estado da tela.
