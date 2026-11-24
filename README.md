@@ -28,7 +28,7 @@ docker compose up -d
 cd api
 go run ./cmd/migrate
 
-# 4. API -> http://localhost:8080/health
+# 4. API -> http://localhost:4000/health
 go run ./cmd/api
 
 # 5. Front -> http://localhost:3000
@@ -36,17 +36,53 @@ cd ../web
 npm run dev
 ```
 
+## API
+
+Ainda sem login (entra na fase 1b): a casa vai na URL e a API só escuta em `localhost`.
+Valores sempre em centavos; datas em `AAAA-MM-DD`.
+
+| Método | Rota | O que faz |
+|---|---|---|
+| `POST` | `/households` | Cria uma casa (`name`, `pay_day`) |
+| `POST` | `/households/{id}/accounts` | Cria conta, categoria ou caixinha |
+| `GET` | `/households/{id}/accounts` | Contas com saldo de hoje (lançamento futuro fica de fora) |
+| `POST` | `/households/{id}/transactions` | Registra "entrou", "saiu" ou "transferi" |
+| `GET` | `/households/{id}/transactions?month=AAAA-MM` | Lançamentos do mês |
+
+O front nunca fala em débito e crédito. Ele manda o lançamento do jeito da pessoa:
+
+```json
+{ "type": "expense", "amount_cents": 3000, "from_account_id": "<Nubank>", "to_account_id": "<Comida>", "description": "Almoço" }
+```
+
+e o back (`internal/ledger`) transforma isso nas linhas de partidas dobradas.
+`type` é `income` (entrou), `expense` (saiu) ou `transfer` (transferi; "guardei" é
+transferir pra uma caixinha). Erros sempre vêm como
+`{"error": {"code": "...", "message": "..."}}`.
+
+### Código gerado (sqlc)
+
+As consultas ficam em SQL puro em `api/internal/store/queries/`, e o
+[sqlc](https://sqlc.dev) gera as funções Go tipadas. Depois de mudar uma consulta ou
+migration:
+
+```bash
+cd api
+docker run --rm -v "${PWD}:/src" -w /src sqlc/sqlc:1.31.1 generate
+```
+
 ## Testes
 
 As regras do ledger (todo lançamento fecha em zero, nada cruza de casa, importação sem
-duplicata...) são garantidas pelo banco e testadas contra um Postgres de verdade:
+duplicata...) são garantidas pelo banco e testadas contra um Postgres de verdade, junto
+com a API de ponta a ponta:
 
 ```bash
 cd api
 DATABASE_URL="postgres://financas:financas_dev@localhost:5432/financas?sslmode=disable" go test ./...
 ```
 
-Sem `DATABASE_URL`, os testes de banco são pulados.
+Sem `DATABASE_URL`, só os testes que não precisam de banco rodam (`internal/ledger`).
 
 ## Documentação
 
