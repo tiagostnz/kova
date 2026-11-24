@@ -33,10 +33,12 @@ func (s *Server) Routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", s.health)
 	mux.HandleFunc("POST /households", s.createHousehold)
+	mux.HandleFunc("GET /households/{household}", s.getHousehold)
 	mux.HandleFunc("POST /households/{household}/accounts", s.createAccount)
 	mux.HandleFunc("GET /households/{household}/accounts", s.listAccounts)
 	mux.HandleFunc("POST /households/{household}/transactions", s.createTransaction)
 	mux.HandleFunc("GET /households/{household}/transactions", s.listTransactions)
+	mux.HandleFunc("GET /households/{household}/transactions/recent", s.listRecentTransactions)
 	return logRequests(recoverPanics(mux))
 }
 

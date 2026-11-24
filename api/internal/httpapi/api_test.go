@@ -164,6 +164,59 @@ func TestFluxoCompletoDoMes(t *testing.T) {
 	}
 }
 
+// O que a tela inicial busca: a casa (dia do pagamento) e os últimos lançamentos.
+func TestDadosDaTelaInicial(t *testing.T) {
+	api := newTestAPI(t)
+
+	casa := api.mustCreate("/households", map[string]any{"name": "Casa do Tiago", "pay_day": 5})
+	base := "/households/" + casa
+	t.Cleanup(func() { deleteHousehold(t, casa) })
+
+	var h householdJSON
+	if code := api.do("GET", base, nil, &h); code != http.StatusOK || h.Name != "Casa do Tiago" || h.PayDay == nil || *h.PayDay != 5 {
+		t.Fatalf("buscar casa: status %d, %+v", code, h)
+	}
+	if code := api.do("GET", "/households/00000000-0000-7000-8000-000000000000", nil, &struct{}{}); code != http.StatusNotFound {
+		t.Fatalf("casa inexistente: esperava 404, veio %d", code)
+	}
+
+	nubank := api.mustCreate(base+"/accounts", map[string]any{"name": "Nubank", "kind": "asset"})
+	comida := api.mustCreate(base+"/accounts", map[string]any{"name": "Comida", "kind": "expense"})
+	gasto := func(day, desc string) {
+		body := map[string]any{"type": "expense", "amount_cents": 1000, "from_account_id": nubank, "to_account_id": comida, "occurred_on": day, "description": desc}
+		if code := api.do("POST", base+"/transactions", body, nil); code != http.StatusCreated {
+			t.Fatalf("lançamento %s: status %d", desc, code)
+		}
+	}
+	// Mês passado também conta: "recentes" não olha o mês.
+	gasto("2026-10-30", "outubro")
+	gasto("2026-11-20", "dia 20")
+	gasto("2026-11-24", "hoje")
+	gasto("2026-12-10", "parcela futura") // previsto: não aparece
+
+	var recent []transactionJSON
+	if code := api.do("GET", base+"/transactions/recent?limit=2", nil, &recent); code != http.StatusOK {
+		t.Fatalf("recentes: status %d", code)
+	}
+	if len(recent) != 2 || recent[0].Description != "hoje" || recent[1].Description != "dia 20" {
+		t.Fatalf("recentes com limit=2: %+v", recent)
+	}
+	if recent[0].Type != "expense" || recent[0].AmountCents != 1000 {
+		t.Errorf("lançamento traduzido errado: %+v", recent[0])
+	}
+
+	if code := api.do("GET", base+"/transactions/recent", nil, &recent); code != http.StatusOK || len(recent) != 3 {
+		t.Fatalf("recentes sem limit: status %d, %d itens (esperava 3, sem a parcela futura)", code, len(recent))
+	}
+
+	var bad struct {
+		Error apiError `json:"error"`
+	}
+	if code := api.do("GET", base+"/transactions/recent?limit=999", nil, &bad); code != http.StatusUnprocessableEntity {
+		t.Fatalf("limit alto: esperava 422, veio %d", code)
+	}
+}
+
 func TestRegrasDeValidacao(t *testing.T) {
 	api := newTestAPI(t)
 

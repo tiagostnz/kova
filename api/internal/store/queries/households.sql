@@ -5,3 +5,6 @@ RETURNING *;
 
 -- name: HouseholdExists :one
 SELECT EXISTS (SELECT 1 FROM households WHERE id = @id);
+
+-- name: GetHousehold :one
+SELECT id, name, pay_day FROM households WHERE id = @id;

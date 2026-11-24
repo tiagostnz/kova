@@ -2,13 +2,16 @@ package httpapi
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"financas/api/internal/ledger"
 	"financas/api/internal/store"
@@ -54,6 +57,24 @@ func (s *Server) createHousehold(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, householdJSON{ID: h.ID, Name: h.Name, PayDay: h.PayDay})
+}
+
+func (s *Server) getHousehold(w http.ResponseWriter, r *http.Request) {
+	id, err := uuid.Parse(r.PathValue("household"))
+	if err != nil {
+		writeError(w, http.StatusNotFound, "not_found", "casa não encontrada")
+		return
+	}
+	h, err := store.New(s.pool).GetHousehold(r.Context(), id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "not_found", "casa não encontrada")
+		return
+	}
+	if err != nil {
+		writeDBError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, householdJSON{ID: h.ID, Name: h.Name, PayDay: h.PayDay})
 }
 
 // householdFromPath lê o id da casa na URL e confere que ela existe.
@@ -333,8 +354,68 @@ func (s *Server) listTransactions(w http.ResponseWriter, r *http.Request) {
 		writeDBError(w, err)
 		return
 	}
+	lines := make([]postingRow, len(rows))
+	for i, r := range rows {
+		lines[i] = postingRow(r)
+	}
+	writeJSON(w, http.StatusOK, groupTransactions(lines))
+}
 
-	// As linhas vêm ordenadas por lançamento; junta as de cada um.
+const (
+	defaultRecentLimit = 10
+	maxRecentLimit     = 50
+)
+
+// listRecentTransactions devolve os últimos lançamentos até hoje (?limit=N,
+// padrão 10), sem olhar o mês: no dia 1 a tela inicial não fica vazia.
+func (s *Server) listRecentTransactions(w http.ResponseWriter, r *http.Request) {
+	householdID, ok := s.householdFromPath(w, r)
+	if !ok {
+		return
+	}
+	limit := defaultRecentLimit
+	if v := r.URL.Query().Get("limit"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > maxRecentLimit {
+			writeError(w, http.StatusUnprocessableEntity, "validation", fmt.Sprintf("limit vai de 1 a %d", maxRecentLimit))
+			return
+		}
+		limit = n
+	}
+
+	rows, err := store.New(s.pool).ListRecentPostings(r.Context(), store.ListRecentPostingsParams{
+		HouseholdID: householdID,
+		AsOf:        s.today(),
+		Lim:         int32(limit),
+	})
+	if err != nil {
+		writeDBError(w, err)
+		return
+	}
+	lines := make([]postingRow, len(rows))
+	for i, r := range rows {
+		lines[i] = postingRow(r)
+	}
+	writeJSON(w, http.StatusOK, groupTransactions(lines))
+}
+
+// postingRow é uma linha de lançamento com o tipo da conta. As duas consultas
+// (por mês e recentes) devolvem exatamente essas colunas; o sqlc gera um tipo
+// pra cada, e a conversão postingRow(r) só compila se elas continuarem iguais.
+type postingRow struct {
+	TransactionID    uuid.UUID `json:"transaction_id"`
+	OccurredOn       time.Time `json:"occurred_on"`
+	Description      string    `json:"description"`
+	Source           string    `json:"source"`
+	AccountID        uuid.UUID `json:"account_id"`
+	AmountCents      int64     `json:"amount_cents"`
+	AccountKind      string    `json:"account_kind"`
+	AccountIsSavings bool      `json:"account_is_savings"`
+}
+
+// groupTransactions junta as linhas de cada lançamento (vêm ordenadas por
+// lançamento) e traduz de volta pra "entrou / saiu / transferi".
+func groupTransactions(rows []postingRow) []transactionJSON {
 	out := []transactionJSON{}
 	for i := 0; i < len(rows); {
 		j := i
@@ -363,7 +444,7 @@ func (s *Server) listTransactions(w http.ResponseWriter, r *http.Request) {
 		out = append(out, item)
 		i = j
 	}
-	writeJSON(w, http.StatusOK, out)
+	return out
 }
 
 // ---------------------------------------------------------------------------

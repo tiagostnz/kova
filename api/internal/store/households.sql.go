@@ -36,6 +36,23 @@ func (q *Queries) CreateHousehold(ctx context.Context, arg CreateHouseholdParams
 	return i, err
 }
 
+const getHousehold = `-- name: GetHousehold :one
+SELECT id, name, pay_day FROM households WHERE id = $1
+`
+
+type GetHouseholdRow struct {
+	ID     uuid.UUID `json:"id"`
+	Name   string    `json:"name"`
+	PayDay *int16    `json:"pay_day"`
+}
+
+func (q *Queries) GetHousehold(ctx context.Context, id uuid.UUID) (GetHouseholdRow, error) {
+	row := q.db.QueryRow(ctx, getHousehold, id)
+	var i GetHouseholdRow
+	err := row.Scan(&i.ID, &i.Name, &i.PayDay)
+	return i, err
+}
+
 const householdExists = `-- name: HouseholdExists :one
 SELECT EXISTS (SELECT 1 FROM households WHERE id = $1)
 `

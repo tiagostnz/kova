@@ -139,3 +139,77 @@ func (q *Queries) ListPostingsInPeriod(ctx context.Context, arg ListPostingsInPe
 	}
 	return items, nil
 }
+
+const listRecentPostings = `-- name: ListRecentPostings :many
+WITH recent AS (
+    SELECT tr.id
+    FROM transactions tr
+    WHERE tr.household_id = $1
+      AND tr.occurred_on <= $2::date
+    ORDER BY tr.occurred_on DESC, tr.id DESC
+    LIMIT $3::int
+)
+SELECT
+    t.id          AS transaction_id,
+    t.occurred_on,
+    t.description,
+    t.source,
+    p.account_id,
+    p.amount_cents,
+    a.kind        AS account_kind,
+    a.is_savings  AS account_is_savings
+FROM recent r
+JOIN transactions t ON t.id = r.id
+JOIN postings p ON p.transaction_id = t.id
+JOIN accounts a ON a.id = p.account_id
+ORDER BY t.occurred_on DESC, t.id DESC, p.amount_cents DESC
+`
+
+type ListRecentPostingsParams struct {
+	HouseholdID uuid.UUID `json:"household_id"`
+	AsOf        time.Time `json:"as_of"`
+	Lim         int32     `json:"lim"`
+}
+
+type ListRecentPostingsRow struct {
+	TransactionID    uuid.UUID `json:"transaction_id"`
+	OccurredOn       time.Time `json:"occurred_on"`
+	Description      string    `json:"description"`
+	Source           string    `json:"source"`
+	AccountID        uuid.UUID `json:"account_id"`
+	AmountCents      int64     `json:"amount_cents"`
+	AccountKind      string    `json:"account_kind"`
+	AccountIsSavings bool      `json:"account_is_savings"`
+}
+
+// Os últimos @lim lançamentos até @as_of (hoje), já com as linhas. O LIMIT vale
+// pra lançamentos (no CTE), não pra linhas: um lançamento nunca sai pela metade.
+// Lançamento com data futura (parcela prevista) fica de fora, igual ao saldo.
+func (q *Queries) ListRecentPostings(ctx context.Context, arg ListRecentPostingsParams) ([]ListRecentPostingsRow, error) {
+	rows, err := q.db.Query(ctx, listRecentPostings, arg.HouseholdID, arg.AsOf, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListRecentPostingsRow
+	for rows.Next() {
+		var i ListRecentPostingsRow
+		if err := rows.Scan(
+			&i.TransactionID,
+			&i.OccurredOn,
+			&i.Description,
+			&i.Source,
+			&i.AccountID,
+			&i.AmountCents,
+			&i.AccountKind,
+			&i.AccountIsSavings,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
