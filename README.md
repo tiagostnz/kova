@@ -28,13 +28,20 @@ docker compose up -d
 cd api
 go run ./cmd/migrate
 
-# 4. API -> http://localhost:4000/health
+# 4. Casa de exemplo (contas, caixinhas e lançamentos); imprime o id dela
+go run ./cmd/seed
+
+# 5. API -> http://localhost:4000/health
 go run ./cmd/api
 
-# 5. Front -> http://localhost:3000
+# 6. Front -> http://localhost:3000
 cd ../web
+cp .env.example .env.local   # e cole o id da casa em ANNONA_HOUSEHOLD_ID
 npm run dev
 ```
+
+Sem `ANNONA_HOUSEHOLD_ID`, o front usa dados falsos e não precisa de banco nem de API.
+O front só fala com a API pelo servidor do Next: o navegador nunca chama a API direto.
 
 ## API
 
@@ -44,10 +51,12 @@ Valores sempre em centavos; datas em `AAAA-MM-DD`.
 | Método | Rota | O que faz |
 |---|---|---|
 | `POST` | `/households` | Cria uma casa (`name`, `pay_day`) |
+| `GET` | `/households/{id}` | Nome e dia do pagamento da casa |
 | `POST` | `/households/{id}/accounts` | Cria conta, categoria ou caixinha |
 | `GET` | `/households/{id}/accounts` | Contas com saldo de hoje (lançamento futuro fica de fora) |
 | `POST` | `/households/{id}/transactions` | Registra "entrou", "saiu" ou "transferi" |
 | `GET` | `/households/{id}/transactions?month=AAAA-MM` | Lançamentos do mês |
+| `GET` | `/households/{id}/transactions/recent?limit=N` | Últimos N lançamentos até hoje (padrão 10, máximo 50) |
 
 O front nunca fala em débito e crédito. Ele manda o lançamento do jeito da pessoa:
 

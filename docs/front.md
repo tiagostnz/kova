@@ -6,10 +6,24 @@ Este guia diz onde cada coisa mora.
 ## Rodando
 
 ```bash
-docker compose up -d   # não é obrigatório ainda: a tela usa dados falsos
 cd web
 npm run dev            # http://localhost:3000
 ```
+
+## De onde vêm os dados
+
+| `web/.env.local` | A tela mostra |
+|---|---|
+| Sem `ANNONA_HOUSEHOLD_ID` | Dados falsos (`src/lib/data/mock.ts`). Não precisa de banco nem de API: bom pra mexer só no visual. |
+| Com `ANNONA_HOUSEHOLD_ID` | A casa de verdade, buscada na API em Go (`ANNONA_API_URL`, padrão `http://localhost:4000`). |
+
+Pra ter uma casa de verdade: `docker compose up -d`, depois em `api/` rode
+`go run ./cmd/migrate`, `go run ./cmd/seed` (imprime o id) e `go run ./cmd/api`.
+
+Quem busca é `src/lib/data/home.ts`, usando `src/lib/api/client.ts`, e **só no servidor**
+(`server-only`). O navegador nunca chama a API: sem CORS, a API continua presa em
+`localhost` e o id da casa não vaza. Se a casa está configurada e a API cai, aparece a
+tela de erro. Ela nunca troca em silêncio pros dados falsos.
 
 ## Mudar o visual do app inteiro: `web/src/app/globals.css`
 
