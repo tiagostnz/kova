@@ -1,0 +1,21 @@
+# Segredos: nunca vão pro git. Use .env.example como modelo.
+.env
+.env.*
+!.env.example
+
+# Sistema / editores
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# Go
+api/bin/
+*.exe
+*.test
+*.out
+
+# Next.js (o web/.gitignore cobre o resto)
+web/node_modules/
+web/.next/
