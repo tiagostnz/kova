@@ -1,4 +1,4 @@
-# Pluggy: como os bancos entram no Annona
+# Pluggy: como os bancos entram no Kova
 
 Pesquisa feita em 24/11/2026 na documentação pública do Pluggy. Nada disso está
 implementado ainda. Este documento é o plano e as decisões em aberto.
@@ -12,7 +12,7 @@ O caminho pago custa a partir de uns R$ 2.500 por mês. Pra **ler os próprios d
 existe o **Meu Pluggy**, gratuito:
 
 1. Criar conta em [meu.pluggy.ai](https://meu.pluggy.ai) e conectar os bancos **lá**
-   (a autorização do Open Finance acontece no Meu Pluggy, não no Annona).
+   (a autorização do Open Finance acontece no Meu Pluggy, não no Kova).
 2. Criar conta no [dashboard.pluggy.ai](https://dashboard.pluggy.ai) e adicionar o
    conector **MeuPluggy** na lista de conectores (aba Customization).
 3. Criar uma aplicação de **Development**: ela dá `client_id` e `client_secret`.
@@ -22,11 +22,11 @@ existe o **Meu Pluggy**, gratuito:
 
 O que isso significa pra nós:
 
-- **Não precisa do widget do Pluggy no Annona** pras suas contas: a conexão nasce no Meu
-  Pluggy. O Annona só guarda os ids dos itens.
+- **Não precisa do widget do Pluggy no Kova** pras suas contas: a conexão nasce no Meu
+  Pluggy. O Kova só guarda os ids dos itens.
 - **Guardar os ids dos itens é obrigação nossa**: no plano pessoal a listagem de itens
   (`GET /v2/items`) é bloqueada (403).
-- **Ninguém digita senha de banco no Annona.** Nem o CPF passa por aqui.
+- **Ninguém digita senha de banco no Kova.** Nem o CPF passa por aqui.
 
 ## "Tempo real": o que dá e o que não dá
 
@@ -51,7 +51,7 @@ antes de vencer. `client_id`/`client_secret` ficam só no `.env` da API, nunca n
 
 **Contas.** Cada conta do Pluggy vira uma conta do ledger:
 
-| Pluggy | Annona |
+| Pluggy | Kova |
 |---|---|
 | `BANK` / `CHECKING_ACCOUNT` | `asset` (dinheiro do dia a dia) |
 | `CREDIT` / `CREDIT_CARD` | `liability` (cartão) |
@@ -191,7 +191,7 @@ origem:
 | Origem | Pode mudar depois? |
 |---|---|
 | A pessoa lançou (`manual`) | Não. Correção vira estorno + lançamento novo. |
-| Veio do banco (`pluggy`, `import`) | Sim. É um **espelho**: quando o Pluggy atualiza ou apaga, o Annona acompanha. |
+| Veio do banco (`pluggy`, `import`) | Sim. É um **espelho**: quando o Pluggy atualiza ou apaga, o Kova acompanha. |
 
 Por quê: o lançamento importado não é uma decisão da pessoa, é uma cópia do que o banco
 diz. Se o banco corrigiu o valor ou a compra saiu de `PENDING` pra `POSTED`, estornar
@@ -204,7 +204,7 @@ Como fica no código:
 - Apagar (o Pluggy mandou `transactions/deleted`) = remover o lançamento. Se ele voltar
   depois, a chave `pluggy:<id>` faz ele entrar de novo, sem duplicar.
 - **O que a pessoa escolheu sobrevive ao espelho.** Categoria e descrição editadas no
-  Annona não são sobrescritas pela atualização do banco: só valor, data e status vêm de
+  Kova não são sobrescritas pela atualização do banco: só valor, data e status vêm de
   lá.
 
 ### Em aberto

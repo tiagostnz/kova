@@ -1,5 +1,5 @@
 // Dados falsos no MESMO formato da API em Go. Usados quando não há casa configurada
-// (sem ANNONA_HOUSEHOLD_ID): dá pra mexer no visual sem subir banco nem API.
+// (sem KOVA_HOUSEHOLD_ID): dá pra mexer no visual sem subir banco nem API.
 // As datas são relativas a hoje, pra tela sempre parecer "viva".
 
 import type { Account, Household, Transaction } from "@/lib/api/types"

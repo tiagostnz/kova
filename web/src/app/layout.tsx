@@ -7,11 +7,12 @@ import "./globals.css"
 
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"] })
 
-// Fonte de destaque (logo, números grandes, títulos): larga e arredondada, no clima ACID.
+// Fonte de destaque (números grandes e títulos): larga e arredondada, no clima ACID.
+// A logo não usa fonte: é o desenho em public/brand/kova.svg.
 const unbounded = Unbounded({ variable: "--font-unbounded", subsets: ["latin"] })
 
 export const metadata: Metadata = {
-  title: { default: "Annona", template: "%s · Annona" },
+  title: { default: "Kova", template: "%s · Kova" },
   description: "Quanto ainda dá pra gastar até o próximo pagamento.",
 }
 

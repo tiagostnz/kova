@@ -14,8 +14,8 @@ npm run dev            # http://localhost:3000
 
 | `web/.env.local` | A tela mostra |
 |---|---|
-| Sem `ANNONA_HOUSEHOLD_ID` | Dados falsos (`src/lib/data/mock.ts`). Não precisa de banco nem de API: bom pra mexer só no visual. |
-| Com `ANNONA_HOUSEHOLD_ID` | A casa de verdade, buscada na API em Go (`ANNONA_API_URL`, padrão `http://localhost:4000`). |
+| Sem `KOVA_HOUSEHOLD_ID` | Dados falsos (`src/lib/data/mock.ts`). Não precisa de banco nem de API: bom pra mexer só no visual. |
+| Com `KOVA_HOUSEHOLD_ID` | A casa de verdade, buscada na API em Go (`KOVA_API_URL`, padrão `http://localhost:4000`). |
 
 Pra ter uma casa de verdade: `docker compose up -d`, depois em `api/` rode
 `go run ./cmd/migrate`, `go run ./cmd/seed` (imprime o id) e `go run ./cmd/api`.
@@ -53,9 +53,26 @@ nunca a cor crua (`bg-[#AAA9FF]`). Assim, trocar a paleta é mexer num lugar só
 ## Fontes: `web/src/app/layout.tsx`
 
 - `Inter` pro texto (classe `font-sans`, padrão).
-- `Unbounded` (larga, clima ACID) pra logo, números grandes e títulos (classe `font-display`).
+- `Unbounded` (larga, clima ACID) pra números grandes e títulos (classe `font-display`).
 
 Pra trocar, é só importar outra do `next/font/google` e manter o nome da variável.
+
+## Logo: `web/public/brand/kova.svg`
+
+A palavra **KOVA** foi desenhada com a fonte **Backsteal** (ahweproject) e convertida em
+contorno vetorial (SVG). O componente `components/brand/logo.tsx` usa o SVG como
+**máscara** (utilitário `brand-mark` no `globals.css`): o formato vem do desenho e a cor
+vem do token `--brand-fill`. Mudar a cor da logo é mexer só no token.
+
+**Licença.** A Backsteal que temos é a versão demo, liberada **só pra uso pessoal**.
+Por isso o arquivo da fonte **não** vai pro repositório (publicar o `.otf` no GitHub seria
+redistribuir a fonte); só vai o desenho das quatro letras. Se o Kova virar algo comercial,
+compre a licença comercial antes, no link do Readme da fonte.
+
+Pra redesenhar (outra palavra ou outra fonte): carregue a fonte com
+[opentype.js](https://github.com/opentypejs/opentype.js), gere o caminho com
+`font.getPath(texto, 0, 0, 100)`, salve o `toPathData()` num `<path>` e atualize o
+`aspect-ratio` do `brand-mark` com a largura e a altura do desenho.
 
 ## Ícones das contas: `web/src/lib/icons.ts`
 

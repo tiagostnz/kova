@@ -103,7 +103,7 @@ func main() {
 	}
 	fmt.Printf("Casa de exemplo criada: %s\n\n", id)
 	fmt.Println("Coloque no web/.env.local:")
-	fmt.Printf("ANNONA_HOUSEHOLD_ID=%s\n", id)
+	fmt.Printf("KOVA_HOUSEHOLD_ID=%s\n", id)
 }
 
 func seed(ctx context.Context, pool *pgxpool.Pool, today, payday time.Time) (uuid.UUID, error) {

@@ -1,4 +1,4 @@
-# Annona
+# Kova
 
 App de finanças pessoais para quem está começando a ganhar dinheiro.
 Por baixo, um ledger de partidas dobradas; por cima, só "entrou, saiu, guardei".
@@ -36,11 +36,11 @@ go run ./cmd/api
 
 # 6. Front -> http://localhost:3000
 cd ../web
-cp .env.example .env.local   # e cole o id da casa em ANNONA_HOUSEHOLD_ID
+cp .env.example .env.local   # e cole o id da casa em KOVA_HOUSEHOLD_ID
 npm run dev
 ```
 
-Sem `ANNONA_HOUSEHOLD_ID`, o front usa dados falsos e não precisa de banco nem de API.
+Sem `KOVA_HOUSEHOLD_ID`, o front usa dados falsos e não precisa de banco nem de API.
 O front só fala com a API pelo servidor do Next: o navegador nunca chama a API direto.
 
 ## API

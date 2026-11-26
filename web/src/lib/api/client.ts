@@ -5,7 +5,7 @@
 
 import "server-only"
 
-const baseURL = process.env.ANNONA_API_URL ?? "http://localhost:4000"
+const baseURL = process.env.KOVA_API_URL ?? "http://localhost:4000"
 
 /** Erro no formato da API: {"error": {"code", "message"}}. */
 export class ApiError extends Error {

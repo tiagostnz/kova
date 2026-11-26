@@ -1,7 +1,7 @@
 // Tudo que a tela inicial precisa, num lugar só.
 //
 // De onde vêm os dados:
-// - com ANNONA_HOUSEHOLD_ID no web/.env.local: da API em Go (dados de verdade);
+// - com KOVA_HOUSEHOLD_ID no web/.env.local: da API em Go (dados de verdade);
 // - sem ele: dos dados falsos (mock.ts), pra dar pra mexer no visual sem subir banco.
 // Se a casa estiver configurada e a API cair, a tela mostra erro. Nunca troca
 // em silêncio pro falso: número errado de dinheiro é pior que tela de erro.
@@ -67,7 +67,7 @@ export async function getHomeData(devState?: DevState): Promise<HomeData> {
   if (state === "carregando") await new Promise((r) => setTimeout(r, 3000))
   if (state === "erro") throw new Error("Falha simulada ao buscar os dados da casa")
 
-  const householdId = process.env.ANNONA_HOUSEHOLD_ID
+  const householdId = process.env.KOVA_HOUSEHOLD_ID
   const source = householdId ? await fromApi(householdId) : fromMock(today)
 
   let { accounts, recent } = source
