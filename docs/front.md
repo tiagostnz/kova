@@ -31,10 +31,11 @@ Tudo começa nos **tokens**, no topo do arquivo:
 
 | Quero mudar... | Token |
 |---|---|
-| Uma cor da paleta | `--night`, `--amber`, `--blue`... (paleta crua) |
+| Uma cor da paleta | `--bloom-950` ... `--bloom-50` (paleta crua "Neural Bloom") |
 | Fundo, texto, cards | `--background`, `--foreground`, `--card` |
 | O selo "R$ 89 por dia" | `--chip`, `--chip-foreground`, `--chip-border` |
-| A cor da logo | `--brand-fill` (sólida no claro, degradê no escuro) |
+| A cor da logo | `--brand-fill` (violeta escuro no claro, lilás no escuro) |
+| O brilho atrás da tela | `--backdrop` (nenhum no claro, brilho violeta no topo no escuro) |
 | O botão de adicionar | `--cta` |
 | As barras de progresso | `--progress`, `--progress-track` |
 | A cor do "entrou" | `--money-in` |
@@ -43,8 +44,8 @@ Tudo começa nos **tokens**, no topo do arquivo:
 | A velocidade das animações | `--dur-fast`, `--dur-base`, `--dur-slow` |
 
 Cada token tem a versão clara (`:root`) e a escura (`@media (prefers-color-scheme: dark)`).
-O escuro é a versão caprichada (paleta do pôster, âmbar, logo em degradê); o claro é a
-versão simples e fácil de ler (fundo claro, azul, sem efeitos).
+O escuro é a versão caprichada (noite violeta, brilho no topo, logo lilás); o claro é a
+versão simples e fácil de ler (fundo lavanda claro, violeta, sem efeitos).
 Mudou um, confira os dois temas.
 
 Regra de ouro: **componente usa token de propósito** (`bg-highlight`, `text-muted-foreground`),

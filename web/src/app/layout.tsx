@@ -19,8 +19,8 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   // Pinta a barra do Safari/iOS com a cor do fundo, no claro e no escuro.
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#faf7f2" },
-    { media: "(prefers-color-scheme: dark)", color: "#15121c" },
+    { media: "(prefers-color-scheme: light)", color: "#f5f2fc" },
+    { media: "(prefers-color-scheme: dark)", color: "#140f26" },
   ],
   // Deixa o app ocupar a tela toda no iPhone; as margens seguras ficam por nossa conta.
   viewportFit: "cover",

@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils"
  *
  * O desenho é public/brand/kova.svg (a palavra em contorno vetorial). Ele entra como
  * MÁSCARA (utilitário brand-mark): o formato vem do SVG e a cor vem do token
- * --brand-fill, sólida no tema claro e com o degradê do pôster no escuro.
+ * --brand-fill: violeta escuro no tema claro, lilás no escuro.
  * Assim a cor da logo continua sendo decidida no globals.css, não dentro do SVG.
  */
 export function Logo({ className }: { className?: string }) {
