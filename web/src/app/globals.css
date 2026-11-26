@@ -218,14 +218,16 @@
 }
 
 /*
- * Texto da marca: cor sólida no claro, degradê do pôster no escuro.
- * Usa --brand-fill como fundo recortado no formato das letras.
+ * Logo: o SVG dá o formato (máscara) e o --brand-fill dá a cor
+ * (sólida no claro, degradê do pôster no escuro).
+ * Defina só a altura (ex.: h-6); a largura segue a proporção do desenho.
  */
-@utility text-brand {
+@utility brand-mark {
+  display: block;
+  aspect-ratio: 316.1 / 73.2; /* viewBox de public/brand/kova.svg */
   background: var(--brand-fill);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  -webkit-mask: url("/brand/kova.svg") no-repeat center / contain;
+  mask: url("/brand/kova.svg") no-repeat center / contain;
 }
 
 /*
