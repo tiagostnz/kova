@@ -7,7 +7,7 @@
 // O arquivo fica guardado só aqui no navegador entre a prévia e a confirmação
 // (ver api/internal/httpapi/imports.go: a API não guarda prévia).
 
-import { CheckCircle2, FileUp, LoaderCircle } from "lucide-react"
+import { CheckCircle2, FileUp, Link2, LoaderCircle } from "lucide-react"
 import Link from "next/link"
 import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react"
 
@@ -15,7 +15,7 @@ import { confirmImport, previewImport } from "@/app/importar/actions"
 import { Money } from "@/components/money"
 import type { Account, ImportPreview, ImportResult } from "@/lib/api/types"
 import { relativeDayLabel } from "@/lib/dates"
-import { SKIP, UNCLASSIFIED, importableAccounts, optionGroups } from "@/lib/import-options"
+import { SAME, SKIP, UNCLASSIFIED, importableAccounts, optionGroups } from "@/lib/import-options"
 import { cn } from "@/lib/utils"
 
 type Step = { name: "pick" } | { name: "preview"; preview: ImportPreview } | { name: "done"; result: ImportResult }
@@ -58,9 +58,10 @@ export function ImportFlow({ accounts, today }: { accounts: Account[]; today: st
       const res = await previewImport(formData())
       if (!res.ok) return setError(res.message)
       // Começa com a sugestão de cada linha (ou "A classificar"); duplicadas não entram.
+      // Se a linha já está no Kova por outro extrato, começa como "é o mesmo".
       const initial: Record<string, string> = {}
       for (const row of res.data.rows) {
-        if (!row.duplicate) initial[row.key] = row.suggested_account_id ?? UNCLASSIFIED
+        if (!row.duplicate) initial[row.key] = row.mirror ? SAME : (row.suggested_account_id ?? UNCLASSIFIED)
       }
       setChoices(initial)
       setStep({ name: "preview", preview: res.data })
@@ -100,9 +101,15 @@ export function ImportFlow({ accounts, today }: { accounts: Account[]; today: st
         </span>
         <div>
           <h1 ref={headingRef} tabIndex={-1} className="font-display text-2xl outline-none">
-            {r.imported > 0 ? `${r.imported} ${r.imported === 1 ? "lançamento importado" : "lançamentos importados"}` : "Nada novo pra importar"}
+            {r.imported > 0
+              ? `${r.imported} ${r.imported === 1 ? "lançamento importado" : "lançamentos importados"}`
+              : r.linked > 0
+                ? "Extrato conferido"
+                : "Nada novo pra importar"}
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
+            {r.linked > 0 &&
+              `${r.linked} ${r.linked === 1 ? "era o mesmo dinheiro" : "eram o mesmo dinheiro"} de outro extrato e não ${r.linked === 1 ? "foi duplicado" : "foram duplicados"}. `}
             {r.skipped_existing > 0 && `${r.skipped_existing} já estavam no Kova. `}
             {r.skipped_by_you > 0 && `${r.skipped_by_you} você deixou de fora. `}
             O que ficou &ldquo;A classificar&rdquo; dá pra ajustar depois.
@@ -123,14 +130,20 @@ export function ImportFlow({ accounts, today }: { accounts: Account[]; today: st
   if (step.name === "preview") {
     const { preview } = step
     const fresh = preview.rows.filter((r) => !r.duplicate)
-    const toImport = fresh.filter((r) => choices[r.key] !== SKIP).length
+    const toImport = fresh.filter((r) => choices[r.key] !== SKIP && choices[r.key] !== SAME).length
+    const toLink = fresh.filter((r) => choices[r.key] === SAME).length
     const dates = preview.rows.map((r) => r.occurred_on).sort()
+    const nameOf = (id: string) => accounts.find((a) => a.id === id)?.name ?? "outra conta"
 
     const confirmBar = (
       <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={onConfirm} disabled={pending || toImport === 0} className={primaryButton}>
+        <button type="button" onClick={onConfirm} disabled={pending || toImport + toLink === 0} className={primaryButton}>
           {pending && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
-          {toImport === 0 ? "Nada pra importar" : `Importar ${toImport} ${toImport === 1 ? "lançamento" : "lançamentos"}`}
+          {toImport > 0
+            ? `Importar ${toImport} ${toImport === 1 ? "lançamento" : "lançamentos"}`
+            : toLink > 0
+              ? "Confirmar"
+              : "Nada pra importar"}
         </button>
         <button type="button" onClick={restart} disabled={pending} className={secondaryButton}>
           Voltar
@@ -150,6 +163,7 @@ export function ImportFlow({ accounts, today }: { accounts: Account[]; today: st
               <br />
               {preview.new} {preview.new === 1 ? "novo" : "novos"}
               {preview.duplicates > 0 && ` · ${preview.duplicates} já ${preview.duplicates === 1 ? "estava" : "estavam"} no Kova`}
+              {preview.mirrors > 0 && ` · ${preview.mirrors} também no extrato de outra conta`}
             </p>
           </div>
           {errorBox}
@@ -163,6 +177,8 @@ export function ImportFlow({ accounts, today }: { accounts: Account[]; today: st
               row={row}
               today={today}
               value={choices[row.key]}
+              mirrorFrom={row.mirror ? nameOf(row.mirror.statement_account_id) : undefined}
+              importedName={nameOf(preview.account_id)}
               groups={optionGroups(accounts, preview.account_id, row.amount_cents)}
               onChange={(v) => setChoices((c) => ({ ...c, [row.key]: v }))}
             />
@@ -257,16 +273,22 @@ function PreviewRow({
   row,
   today,
   value,
+  mirrorFrom,
+  importedName,
   groups,
   onChange,
 }: {
   row: ImportPreview["rows"][number]
   today: string
   value: string | undefined
+  /** Nome da conta do outro extrato onde esta linha já apareceu. */
+  mirrorFrom: string | undefined
+  importedName: string
   groups: ReturnType<typeof optionGroups>
   onChange: (value: string) => void
 }) {
   const skipped = value === SKIP
+  const same = value === SAME
   return (
     <li className={cn("flex flex-col gap-2 px-3.5 py-3", (row.duplicate || skipped) && "opacity-60")}>
       <div className="flex items-start justify-between gap-3">
@@ -283,6 +305,18 @@ function PreviewRow({
         />
       </div>
 
+      {row.mirror && mirrorFrom && (
+        // Ex.: "Pagamento recebido" na fatura = "Pagamento de fatura" na conta.
+        <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
+          <Link2 className="mt-px size-3.5 shrink-0" aria-hidden />
+          <span>
+            Também aparece em {mirrorFrom} ({relativeDayLabel(row.mirror.occurred_on, today).toLowerCase()}): &ldquo;
+            {row.mirror.description || "sem descrição"}&rdquo;.
+            {same && ` Vira uma transferência entre ${mirrorFrom} e ${importedName}, sem duplicar.`}
+          </span>
+        </p>
+      )}
+
       {row.duplicate ? (
         <p className="text-xs text-muted-foreground">Já está no Kova: vai ser pulado.</p>
       ) : (
@@ -292,6 +326,7 @@ function PreviewRow({
           onChange={(e) => onChange(e.target.value)}
           className={cn(field, "py-2")}
         >
+          {row.mirror && <option value={SAME}>É o mesmo dinheiro (não duplicar)</option>}
           <option value={UNCLASSIFIED}>A classificar</option>
           {groups.map((g) => (
             <optgroup key={g.label} label={g.label}>

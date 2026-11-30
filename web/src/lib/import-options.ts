@@ -5,6 +5,11 @@ import type { Account } from "@/lib/api/types"
 
 /** Valor especial: a linha não entra. Mesmo valor que a API espera nas escolhas. */
 export const SKIP = "skip"
+/**
+ * Valor especial: a linha é o mesmo dinheiro de um lançamento que veio de outro extrato
+ * (ex.: pagamento de fatura, na conta e no cartão). Casa com ele em vez de criar outro.
+ */
+export const SAME = "same"
 /** Valor especial: vai pra "A classificar" (a API decide se é de saída ou de entrada). */
 export const UNCLASSIFIED = ""
 
