@@ -6,10 +6,9 @@
 
 import { revalidatePath } from "next/cache"
 
+import type { ActionResult } from "@/lib/action-result"
 import { ApiError, apiPostForm } from "@/lib/api/client"
 import type { ImportPreview, ImportResult } from "@/lib/api/types"
-
-export type ActionResult<T> = { ok: true; data: T } | { ok: false; message: string }
 
 const MAX_FILE_BYTES = 2 * 1024 * 1024
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
