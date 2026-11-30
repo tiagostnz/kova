@@ -37,7 +37,7 @@ func (q *Queries) CreatePosting(ctx context.Context, arg CreatePostingParams) er
 const createTransaction = `-- name: CreateTransaction :one
 INSERT INTO transactions (household_id, occurred_on, description, source, idempotency_key, match_key)
 VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, household_id, occurred_on, description, source, idempotency_key, import_batch_id, installment_plan_id, installment_number, created_by, created_at, match_key
+RETURNING id, household_id, occurred_on, description, source, idempotency_key, import_batch_id, installment_plan_id, installment_number, created_by, created_at, match_key, mirror_key, mirror_batch_id
 `
 
 type CreateTransactionParams struct {
@@ -72,6 +72,8 @@ func (q *Queries) CreateTransaction(ctx context.Context, arg CreateTransactionPa
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.MatchKey,
+		&i.MirrorKey,
+		&i.MirrorBatchID,
 	)
 	return i, err
 }
@@ -86,11 +88,13 @@ SELECT
     p.amount_cents,
     a.kind        AS account_kind,
     a.is_savings  AS account_is_savings,
-    b.account_id  AS statement_account_id -- conta do extrato, se veio de importação
+    b.account_id  AS statement_account_id, -- conta do extrato, se veio de importação
+    mb.account_id AS mirror_account_id     -- o outro extrato onde o mesmo dinheiro apareceu
 FROM transactions t
 JOIN postings p ON p.transaction_id = t.id
 JOIN accounts a ON a.id = p.account_id
 LEFT JOIN import_batches b ON b.id = t.import_batch_id
+LEFT JOIN import_batches mb ON mb.id = t.mirror_batch_id
 WHERE t.household_id = $1
   AND t.occurred_on >= $2
   AND t.occurred_on < $3
@@ -113,6 +117,7 @@ type ListPostingsInPeriodRow struct {
 	AccountKind        string     `json:"account_kind"`
 	AccountIsSavings   bool       `json:"account_is_savings"`
 	StatementAccountID *uuid.UUID `json:"statement_account_id"`
+	MirrorAccountID    *uuid.UUID `json:"mirror_account_id"`
 }
 
 // Lançamentos de um período, já com as linhas e o tipo de cada conta,
@@ -136,6 +141,7 @@ func (q *Queries) ListPostingsInPeriod(ctx context.Context, arg ListPostingsInPe
 			&i.AccountKind,
 			&i.AccountIsSavings,
 			&i.StatementAccountID,
+			&i.MirrorAccountID,
 		); err != nil {
 			return nil, err
 		}
@@ -165,12 +171,14 @@ SELECT
     p.amount_cents,
     a.kind        AS account_kind,
     a.is_savings  AS account_is_savings,
-    b.account_id  AS statement_account_id
+    b.account_id  AS statement_account_id,
+    mb.account_id AS mirror_account_id
 FROM recent r
 JOIN transactions t ON t.id = r.id
 JOIN postings p ON p.transaction_id = t.id
 JOIN accounts a ON a.id = p.account_id
 LEFT JOIN import_batches b ON b.id = t.import_batch_id
+LEFT JOIN import_batches mb ON mb.id = t.mirror_batch_id
 ORDER BY t.occurred_on DESC, t.id DESC, p.amount_cents DESC
 `
 
@@ -190,6 +198,7 @@ type ListRecentPostingsRow struct {
 	AccountKind        string     `json:"account_kind"`
 	AccountIsSavings   bool       `json:"account_is_savings"`
 	StatementAccountID *uuid.UUID `json:"statement_account_id"`
+	MirrorAccountID    *uuid.UUID `json:"mirror_account_id"`
 }
 
 // Os últimos @lim lançamentos até @as_of (hoje), já com as linhas. O LIMIT vale
@@ -214,6 +223,7 @@ func (q *Queries) ListRecentPostings(ctx context.Context, arg ListRecentPostings
 			&i.AccountKind,
 			&i.AccountIsSavings,
 			&i.StatementAccountID,
+			&i.MirrorAccountID,
 		); err != nil {
 			return nil, err
 		}
@@ -226,7 +236,7 @@ func (q *Queries) ListRecentPostings(ctx context.Context, arg ListRecentPostings
 }
 
 const lockTransactionForRecategorize = `-- name: LockTransactionForRecategorize :one
-SELECT t.source, b.account_id AS statement_account_id
+SELECT t.source, b.account_id AS statement_account_id, (t.mirror_key IS NOT NULL)::bool AS mirrored
 FROM transactions t
 LEFT JOIN import_batches b ON b.id = t.import_batch_id
 WHERE t.id = $1
@@ -242,6 +252,7 @@ type LockTransactionForRecategorizeParams struct {
 type LockTransactionForRecategorizeRow struct {
 	Source             string     `json:"source"`
 	StatementAccountID *uuid.UUID `json:"statement_account_id"`
+	Mirrored           bool       `json:"mirrored"`
 }
 
 // Trava o lançamento pra trocar a categoria e diz se ele veio de importação
@@ -249,7 +260,7 @@ type LockTransactionForRecategorizeRow struct {
 func (q *Queries) LockTransactionForRecategorize(ctx context.Context, arg LockTransactionForRecategorizeParams) (LockTransactionForRecategorizeRow, error) {
 	row := q.db.QueryRow(ctx, lockTransactionForRecategorize, arg.ID, arg.HouseholdID)
 	var i LockTransactionForRecategorizeRow
-	err := row.Scan(&i.Source, &i.StatementAccountID)
+	err := row.Scan(&i.Source, &i.StatementAccountID, &i.Mirrored)
 	return i, err
 }
 

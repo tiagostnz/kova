@@ -19,11 +19,13 @@ SELECT
     p.amount_cents,
     a.kind        AS account_kind,
     a.is_savings  AS account_is_savings,
-    b.account_id  AS statement_account_id -- conta do extrato, se veio de importação
+    b.account_id  AS statement_account_id, -- conta do extrato, se veio de importação
+    mb.account_id AS mirror_account_id     -- o outro extrato onde o mesmo dinheiro apareceu
 FROM transactions t
 JOIN postings p ON p.transaction_id = t.id
 JOIN accounts a ON a.id = p.account_id
 LEFT JOIN import_batches b ON b.id = t.import_batch_id
+LEFT JOIN import_batches mb ON mb.id = t.mirror_batch_id
 WHERE t.household_id = @household_id
   AND t.occurred_on >= @from_date
   AND t.occurred_on < @to_date
@@ -50,18 +52,20 @@ SELECT
     p.amount_cents,
     a.kind        AS account_kind,
     a.is_savings  AS account_is_savings,
-    b.account_id  AS statement_account_id
+    b.account_id  AS statement_account_id,
+    mb.account_id AS mirror_account_id
 FROM recent r
 JOIN transactions t ON t.id = r.id
 JOIN postings p ON p.transaction_id = t.id
 JOIN accounts a ON a.id = p.account_id
 LEFT JOIN import_batches b ON b.id = t.import_batch_id
+LEFT JOIN import_batches mb ON mb.id = t.mirror_batch_id
 ORDER BY t.occurred_on DESC, t.id DESC, p.amount_cents DESC;
 
 -- Trava o lançamento pra trocar a categoria e diz se ele veio de importação
 -- (statement_account_id = conta do extrato; null = lançado à mão).
 -- name: LockTransactionForRecategorize :one
-SELECT t.source, b.account_id AS statement_account_id
+SELECT t.source, b.account_id AS statement_account_id, (t.mirror_key IS NOT NULL)::bool AS mirrored
 FROM transactions t
 LEFT JOIN import_batches b ON b.id = t.import_batch_id
 WHERE t.id = @id

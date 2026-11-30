@@ -91,10 +91,15 @@ func (q *Queries) EnsureSystemAccount(ctx context.Context, arg EnsureSystemAccou
 }
 
 const existingIdempotencyKeys = `-- name: ExistingIdempotencyKeys :many
-SELECT idempotency_key::text AS idempotency_key
-FROM transactions
-WHERE household_id = $1
-  AND idempotency_key = ANY($2::text[])
+SELECT ti.idempotency_key::text AS idempotency_key
+FROM transactions ti
+WHERE ti.household_id = $1
+  AND ti.idempotency_key = ANY($2::text[])
+UNION
+SELECT tm.mirror_key::text
+FROM transactions tm
+WHERE tm.household_id = $1
+  AND tm.mirror_key = ANY($2::text[])
 `
 
 type ExistingIdempotencyKeysParams struct {
@@ -102,7 +107,8 @@ type ExistingIdempotencyKeysParams struct {
 	Keys        []string  `json:"keys"`
 }
 
-// Quais dessas chaves já foram importadas nesta casa (pra marcar na prévia).
+// Quais dessas chaves já estão nesta casa (pra marcar na prévia e pular na
+// confirmação): as que criaram um lançamento e as que foram casadas com um.
 func (q *Queries) ExistingIdempotencyKeys(ctx context.Context, arg ExistingIdempotencyKeysParams) ([]string, error) {
 	rows, err := q.db.Query(ctx, existingIdempotencyKeys, arg.HouseholdID, arg.Keys)
 	if err != nil {
@@ -123,6 +129,90 @@ func (q *Queries) ExistingIdempotencyKeys(ctx context.Context, arg ExistingIdemp
 	return items, nil
 }
 
+const mirrorCandidates = `-- name: MirrorCandidates :many
+SELECT
+    t.id           AS transaction_id,
+    t.occurred_on,
+    t.description,
+    b.account_id   AS statement_account_id,
+    sa.kind        AS statement_account_kind,
+    op.amount_cents,
+    (op.account_id = $1)::bool AS already_transfer
+FROM transactions t
+JOIN import_batches b ON b.id = t.import_batch_id
+JOIN accounts sa ON sa.id = b.account_id
+JOIN postings sp ON sp.transaction_id = t.id AND sp.account_id = b.account_id
+JOIN postings op ON op.transaction_id = t.id AND op.id <> sp.id
+JOIN accounts oa ON oa.id = op.account_id
+WHERE t.household_id = $2
+  AND t.mirror_key IS NULL
+  AND b.account_id <> $1
+  AND t.occurred_on BETWEEN $3 AND $4
+  AND (op.account_id = $1 OR oa.system_key IS NOT NULL)
+  AND NOT EXISTS (
+      SELECT 1 FROM postings x
+      WHERE x.transaction_id = t.id AND x.id <> sp.id AND x.id <> op.id
+  )
+ORDER BY t.occurred_on, t.id
+`
+
+type MirrorCandidatesParams struct {
+	AccountID   uuid.UUID `json:"account_id"`
+	HouseholdID uuid.UUID `json:"household_id"`
+	FromDate    time.Time `json:"from_date"`
+	ToDate      time.Time `json:"to_date"`
+}
+
+type MirrorCandidatesRow struct {
+	TransactionID        uuid.UUID `json:"transaction_id"`
+	OccurredOn           time.Time `json:"occurred_on"`
+	Description          string    `json:"description"`
+	StatementAccountID   uuid.UUID `json:"statement_account_id"`
+	StatementAccountKind string    `json:"statement_account_kind"`
+	AmountCents          int64     `json:"amount_cents"`
+	AlreadyTransfer      bool      `json:"already_transfer"`
+}
+
+// Lançamentos de OUTRO extrato que podem ser o mesmo dinheiro de uma linha deste.
+// Duas situações:
+//   - a pessoa já disse que foi transferência pra esta conta (o outro lado é @account_id);
+//   - o outro lado ainda está "A classificar" (uma conta do sistema).
+//
+// amount_cents é o valor do outro lado: é o que a linha deste extrato tem que ter.
+// Só importados de duas linhas, ainda sem espelho, dentro da janela de datas.
+func (q *Queries) MirrorCandidates(ctx context.Context, arg MirrorCandidatesParams) ([]MirrorCandidatesRow, error) {
+	rows, err := q.db.Query(ctx, mirrorCandidates,
+		arg.AccountID,
+		arg.HouseholdID,
+		arg.FromDate,
+		arg.ToDate,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MirrorCandidatesRow
+	for rows.Next() {
+		var i MirrorCandidatesRow
+		if err := rows.Scan(
+			&i.TransactionID,
+			&i.OccurredOn,
+			&i.Description,
+			&i.StatementAccountID,
+			&i.StatementAccountKind,
+			&i.AmountCents,
+			&i.AlreadyTransfer,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setImportBatchRowCount = `-- name: SetImportBatchRowCount :exec
 UPDATE import_batches SET row_count = $1 WHERE id = $2
 `
@@ -135,6 +225,36 @@ type SetImportBatchRowCountParams struct {
 func (q *Queries) SetImportBatchRowCount(ctx context.Context, arg SetImportBatchRowCountParams) error {
 	_, err := q.db.Exec(ctx, setImportBatchRowCount, arg.RowCount, arg.ID)
 	return err
+}
+
+const setMirror = `-- name: SetMirror :execrows
+UPDATE transactions
+SET mirror_key = $1, mirror_batch_id = $2
+WHERE id = $3
+  AND household_id = $4
+  AND mirror_key IS NULL
+`
+
+type SetMirrorParams struct {
+	MirrorKey     *string    `json:"mirror_key"`
+	MirrorBatchID *uuid.UUID `json:"mirror_batch_id"`
+	ID            uuid.UUID  `json:"id"`
+	HouseholdID   uuid.UUID  `json:"household_id"`
+}
+
+// Casa a linha deste extrato com um lançamento que já existe. Só se ele ainda não
+// tem espelho: duas importações ao mesmo tempo não casam a mesma coisa.
+func (q *Queries) SetMirror(ctx context.Context, arg SetMirrorParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setMirror,
+		arg.MirrorKey,
+		arg.MirrorBatchID,
+		arg.ID,
+		arg.HouseholdID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const suggestCounterparts = `-- name: SuggestCounterparts :many

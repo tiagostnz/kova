@@ -83,6 +83,8 @@ type Transaction struct {
 	CreatedBy         *uuid.UUID `json:"created_by"`
 	CreatedAt         time.Time  `json:"created_at"`
 	MatchKey          *string    `json:"match_key"`
+	MirrorKey         *string    `json:"mirror_key"`
+	MirrorBatchID     *uuid.UUID `json:"mirror_batch_id"`
 }
 
 type User struct {
