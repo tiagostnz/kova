@@ -15,7 +15,7 @@ import (
 const createAccount = `-- name: CreateAccount :one
 INSERT INTO accounts (household_id, name, kind, is_savings, icon, goal_cents)
 VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, household_id, name, kind, is_savings, icon, goal_cents, archived_at, created_at
+RETURNING id, household_id, name, kind, is_savings, icon, goal_cents, archived_at, created_at, system_key
 `
 
 type CreateAccountParams struct {
@@ -47,6 +47,7 @@ func (q *Queries) CreateAccount(ctx context.Context, arg CreateAccountParams) (A
 		&i.GoalCents,
 		&i.ArchivedAt,
 		&i.CreatedAt,
+		&i.SystemKey,
 	)
 	return i, err
 }
@@ -99,6 +100,7 @@ SELECT
     a.is_savings,
     a.icon,
     a.goal_cents,
+    a.system_key,
     coalesce(sum(p.amount_cents) FILTER (WHERE t.occurred_on <= $1::date), 0)::bigint AS balance_cents
 FROM accounts a
 LEFT JOIN postings p ON p.account_id = a.id
@@ -121,6 +123,7 @@ type ListAccountsWithBalanceRow struct {
 	IsSavings    bool      `json:"is_savings"`
 	Icon         *string   `json:"icon"`
 	GoalCents    *int64    `json:"goal_cents"`
+	SystemKey    *string   `json:"system_key"`
 	BalanceCents int64     `json:"balance_cents"`
 }
 
@@ -142,6 +145,7 @@ func (q *Queries) ListAccountsWithBalance(ctx context.Context, arg ListAccountsW
 			&i.IsSavings,
 			&i.Icon,
 			&i.GoalCents,
+			&i.SystemKey,
 			&i.BalanceCents,
 		); err != nil {
 			return nil, err

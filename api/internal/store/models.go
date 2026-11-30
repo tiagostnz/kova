@@ -20,6 +20,7 @@ type Account struct {
 	GoalCents   *int64     `json:"goal_cents"`
 	ArchivedAt  *time.Time `json:"archived_at"`
 	CreatedAt   time.Time  `json:"created_at"`
+	SystemKey   *string    `json:"system_key"`
 }
 
 type Household struct {
@@ -46,6 +47,7 @@ type ImportBatch struct {
 	RowCount    int32      `json:"row_count"`
 	CreatedBy   *uuid.UUID `json:"created_by"`
 	CreatedAt   time.Time  `json:"created_at"`
+	Layout      string     `json:"layout"`
 }
 
 type InstallmentPlan struct {
@@ -80,6 +82,7 @@ type Transaction struct {
 	InstallmentNumber *int16     `json:"installment_number"`
 	CreatedBy         *uuid.UUID `json:"created_by"`
 	CreatedAt         time.Time  `json:"created_at"`
+	MatchKey          *string    `json:"match_key"`
 }
 
 type User struct {

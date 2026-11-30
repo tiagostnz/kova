@@ -35,9 +35,9 @@ func (q *Queries) CreatePosting(ctx context.Context, arg CreatePostingParams) er
 }
 
 const createTransaction = `-- name: CreateTransaction :one
-INSERT INTO transactions (household_id, occurred_on, description, source, idempotency_key)
-VALUES ($1, $2, $3, $4, $5)
-RETURNING id, household_id, occurred_on, description, source, idempotency_key, import_batch_id, installment_plan_id, installment_number, created_by, created_at
+INSERT INTO transactions (household_id, occurred_on, description, source, idempotency_key, match_key)
+VALUES ($1, $2, $3, $4, $5, $6)
+RETURNING id, household_id, occurred_on, description, source, idempotency_key, import_batch_id, installment_plan_id, installment_number, created_by, created_at, match_key
 `
 
 type CreateTransactionParams struct {
@@ -46,6 +46,7 @@ type CreateTransactionParams struct {
 	Description    string    `json:"description"`
 	Source         string    `json:"source"`
 	IdempotencyKey *string   `json:"idempotency_key"`
+	MatchKey       *string   `json:"match_key"`
 }
 
 func (q *Queries) CreateTransaction(ctx context.Context, arg CreateTransactionParams) (Transaction, error) {
@@ -55,6 +56,7 @@ func (q *Queries) CreateTransaction(ctx context.Context, arg CreateTransactionPa
 		arg.Description,
 		arg.Source,
 		arg.IdempotencyKey,
+		arg.MatchKey,
 	)
 	var i Transaction
 	err := row.Scan(
@@ -69,6 +71,7 @@ func (q *Queries) CreateTransaction(ctx context.Context, arg CreateTransactionPa
 		&i.InstallmentNumber,
 		&i.CreatedBy,
 		&i.CreatedAt,
+		&i.MatchKey,
 	)
 	return i, err
 }

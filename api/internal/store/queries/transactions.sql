@@ -1,6 +1,6 @@
 -- name: CreateTransaction :one
-INSERT INTO transactions (household_id, occurred_on, description, source, idempotency_key)
-VALUES (@household_id, @occurred_on, @description, @source, sqlc.narg(idempotency_key))
+INSERT INTO transactions (household_id, occurred_on, description, source, idempotency_key, match_key)
+VALUES (@household_id, @occurred_on, @description, @source, sqlc.narg(idempotency_key), sqlc.narg(match_key))
 RETURNING *;
 
 -- name: CreatePosting :exec

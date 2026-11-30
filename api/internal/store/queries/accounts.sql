@@ -13,6 +13,7 @@ SELECT
     a.is_savings,
     a.icon,
     a.goal_cents,
+    a.system_key,
     coalesce(sum(p.amount_cents) FILTER (WHERE t.occurred_on <= @as_of::date), 0)::bigint AS balance_cents
 FROM accounts a
 LEFT JOIN postings p ON p.account_id = a.id
