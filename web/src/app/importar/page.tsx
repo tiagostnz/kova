@@ -3,12 +3,12 @@ import type { Metadata } from "next"
 
 import { ComingSoon } from "@/components/coming-soon"
 import { ImportFlow } from "@/components/import/import-flow"
-import { getImportPageData } from "@/lib/data/import"
+import { getAccountsPageData } from "@/lib/data/accounts"
 
 export const metadata: Metadata = { title: "Importar extrato" }
 
 export default async function ImportarPage() {
-  const data = await getImportPageData()
+  const data = await getAccountsPageData()
 
   if (!data.enabled) {
     return (

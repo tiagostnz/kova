@@ -1,5 +1,5 @@
-// O que a tela de importar precisa: as contas da casa, pra escolher de qual conta
-// é o extrato e qual categoria vai em cada linha.
+// O que as telas que gravam (importar, lançar à mão) precisam: as contas da casa e
+// o dia de hoje. Sem casa configurada não dá pra gravar, então vem desligado.
 
 import "server-only"
 
@@ -9,14 +9,14 @@ import { apiGet } from "@/lib/api/client"
 import type { Account } from "@/lib/api/types"
 import { todayISO } from "@/lib/dates"
 
-export type ImportPageData =
+export type AccountsPageData =
   | { enabled: false }
   | { enabled: true; today: string; accounts: Account[] }
 
-export async function getImportPageData(): Promise<ImportPageData> {
+export async function getAccountsPageData(): Promise<AccountsPageData> {
   await connection()
   const householdId = process.env.KOVA_HOUSEHOLD_ID
-  // Sem casa configurada a tela usa dados falsos, e não dá pra importar em dado falso.
+  // Sem casa configurada a tela usa dados falsos, e não dá pra gravar em dado falso.
   if (!householdId) return { enabled: false }
 
   const accounts = await apiGet<Account[]>(`/households/${encodeURIComponent(householdId)}/accounts`)
