@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { formatBRL, splitBRL } from "./money"
+import { formatBRL, parseBRL, splitBRL } from "./money"
 
 // O Intl separa "R$" do número com espaço não separável (U+00A0).
 const nbsp = " "
@@ -24,5 +24,28 @@ describe("splitBRL", () => {
 
   it("marca valor negativo sem colocar o sinal nos pedaços", () => {
     expect(splitBRL(-3099)).toEqual({ negative: true, currency: "R$", integer: "30", decimal: "99" })
+  })
+})
+
+describe("parseBRL", () => {
+  it("lê o jeito brasileiro de escrever dinheiro", () => {
+    expect(parseBRL("30")).toBe(3000)
+    expect(parseBRL("30,5")).toBe(3050)
+    expect(parseBRL("30,05")).toBe(3005)
+    expect(parseBRL("1.234,56")).toBe(123456)
+    expect(parseBRL("R$ 12,00")).toBe(1200)
+    expect(parseBRL(" 0,99 ")).toBe(99)
+  })
+
+  it("aceita ponto como decimal quando não parece milhar", () => {
+    expect(parseBRL("12.50")).toBe(1250)
+    expect(parseBRL("12.5")).toBe(1250)
+    expect(parseBRL("1.234")).toBe(123400) // três dígitos depois do ponto: milhar
+  })
+
+  it("recusa o que não é um valor positivo com até 2 casas", () => {
+    for (const bad of ["", "abc", "0", "0,00", "-5", "1,234", "1,2,3", "12.345,6.7", "1.23.4", "100000000,01"]) {
+      expect(parseBRL(bad), bad).toBeNull()
+    }
   })
 })
