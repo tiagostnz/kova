@@ -32,12 +32,13 @@ export function monthLabel(month: string): string {
 /**
  * Quanto entrou e saiu no mês. Transferência entre contas suas (e guardar na
  * caixinha) não é nem entrada nem saída: o dinheiro continua seu.
- * Estorno diminui o que saiu.
+ * Estorno diminui o que saiu. Lançamento desfeito não conta (nem o estorno dele).
  */
 export function monthTotals(transactions: Transaction[]) {
   let inCents = 0
   let outCents = 0
   for (const t of transactions) {
+    if (t.reversed) continue
     if (t.type === "income") inCents += t.amount_cents
     else if (t.type === "expense") outCents += t.amount_cents
     else if (t.type === "refund") outCents -= t.amount_cents
@@ -73,4 +74,17 @@ export function counterpartOf(t: Transaction): { accountId: string; statementCen
 export function isUnclassified(t: Transaction, byId: Map<string, Account>): boolean {
   const c = counterpartOf(t)
   return c !== null && byId.get(c.accountId)?.system_key != null
+}
+
+/**
+ * O que aparece na lista. O estorno não vira linha própria: ele tem a mesma data do
+ * original, e o original aparece riscado como "Desfeito".
+ */
+export function listed(transactions: Transaction[]): Transaction[] {
+  return transactions.filter((t) => t.type !== "reversal")
+}
+
+/** Lançamento à mão que ainda pode ser desfeito (importado veio do banco; reclassifica). */
+export function canUndo(t: Transaction): boolean {
+  return t.source === "manual" && !t.reversed && t.reverses_id === null && t.type !== "reversal"
 }

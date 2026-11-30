@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest"
 
 import type { Account, Transaction } from "@/lib/api/types"
 import {
+  canUndo,
   counterpartOf,
   groupByDay,
   isUnclassified,
+  listed,
   monthLabel,
   monthTotals,
   parseMonth,
@@ -23,6 +25,8 @@ const tx = (over: Partial<Transaction>): Transaction => ({
   source: "import",
   statement_account_id: "nubank",
   mirror_account_id: null,
+  reverses_id: null,
+  reversed: false,
   ...over,
 })
 
@@ -54,6 +58,15 @@ describe("monthTotals", () => {
       tx({ type: "transfer", amount_cents: 101410 }),
     ])
     expect(totals).toEqual({ inCents: 250000, outCents: 3290 })
+  })
+
+  it("lançamento desfeito e o estorno dele não contam", () => {
+    const totals = monthTotals([
+      tx({ type: "expense", amount_cents: 50000, source: "manual", reversed: true }),
+      tx({ type: "reversal", amount_cents: 50000, source: "manual", reverses_id: "x" }),
+      tx({ type: "expense", amount_cents: 5000, source: "manual" }),
+    ])
+    expect(totals).toEqual({ inCents: 0, outCents: 5000 })
   })
 })
 
@@ -110,5 +123,22 @@ describe("isUnclassified", () => {
   it("só o que está numa conta do sistema", () => {
     expect(isUnclassified(tx({ to_account_id: "aclass" }), byId)).toBe(true)
     expect(isUnclassified(tx({}), byId)).toBe(false)
+  })
+})
+
+describe("desfazer", () => {
+  const manual = { source: "manual" as const, statement_account_id: null }
+
+  it("o estorno não vira linha; o original continua (riscado)", () => {
+    const orig = tx({ ...manual, id: "a", reversed: true })
+    const estorno = tx({ ...manual, id: "b", type: "reversal", reverses_id: "a" })
+    expect(listed([estorno, orig]).map((t) => t.id)).toEqual(["a"])
+  })
+
+  it("só lançamento à mão, ainda não desfeito, pode ser desfeito", () => {
+    expect(canUndo(tx(manual))).toBe(true)
+    expect(canUndo(tx({ ...manual, reversed: true }))).toBe(false)
+    expect(canUndo(tx({ ...manual, type: "reversal", reverses_id: "a" }))).toBe(false)
+    expect(canUndo(tx({ source: "import" }))).toBe(false)
   })
 })

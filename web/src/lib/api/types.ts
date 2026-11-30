@@ -25,9 +25,10 @@ export type Account = {
 /**
  * "refund" = estorno (o dinheiro volta de uma categoria de gasto; vem de importação).
  * "opening" = saldo inicial (o que já tinha, ou a dívida que já existia, quando a conta entrou).
+ * "reversal" = estorno de um lançamento à mão (from/to/valor são os do original que ele desfaz).
  * "other" = lançamento que não cabe nos outros (ex.: mais de 2 linhas).
  */
-export type TransactionType = "income" | "expense" | "transfer" | "refund" | "opening" | "other"
+export type TransactionType = "income" | "expense" | "transfer" | "refund" | "opening" | "reversal" | "other"
 
 export type Transaction = {
   id: string
@@ -49,6 +50,10 @@ export type Transaction = {
    * na conta e no cartão). Os dois lados vêm de banco: não tem categoria pra trocar.
    */
   mirror_account_id: string | null
+  /** Estorno: o id do lançamento que ele desfaz. */
+  reverses_id: string | null
+  /** Lançamento à mão que foi desfeito: continua no histórico, mas não conta mais. */
+  reversed: boolean
 }
 
 // ---------------------------------------------------------------------------

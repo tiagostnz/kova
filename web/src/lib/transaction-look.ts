@@ -25,6 +25,8 @@ export function lookOf(t: Transaction): Look {
   // Estorno: o dinheiro de um gasto voltou (ex.: compra cancelada no cartão).
   if (t.type === "refund") return { verb: "Voltou", icon: Undo2, sign: 1 }
   if (t.type === "opening") return { verb: "Saldo inicial", icon: Wallet, sign: 0 }
+  // Estorno de lançamento à mão: não vira linha (lib/extrato.ts listed), mas tem nome.
+  if (t.type === "reversal") return { verb: "Desfeito", icon: Undo2, sign: 0 }
   if (t.type === "other") return { verb: "Ajuste", icon: SlidersHorizontal, sign: 0 }
   if (t.to_savings) return { verb: "Guardou", icon: PiggyBank, sign: 0 }
   return { verb: "Transferiu", icon: ArrowLeftRight, sign: 0 }

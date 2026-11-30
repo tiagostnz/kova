@@ -61,6 +61,8 @@ export function mockTransactions(today: string): Transaction[] {
     source: "demo",
     statement_account_id: null,
     mirror_account_id: null,
+    reverses_id: null,
+    reversed: false,
   })
 
   return [
