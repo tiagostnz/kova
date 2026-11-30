@@ -27,6 +27,10 @@ const (
 	Income   Type = "income"
 	Expense  Type = "expense"
 	Transfer Type = "transfer"
+	// Refund (estorno) só aparece no Describe: o dinheiro volta de uma categoria
+	// de gasto pra conta (ex.: compra estornada no cartão). Vem de importação;
+	// a pessoa não lança estorno à mão, então o Build não aceita.
+	Refund Type = "refund"
 )
 
 // Kind é o tipo contábil da conta (coluna accounts.kind).
@@ -153,6 +157,8 @@ func Describe(lines []Line) (s Summary, ok bool) {
 		s.Type = Income
 	case to.Account.Kind == ExpenseK:
 		s.Type = Expense
+	case from.Account.Kind == ExpenseK && contains([]Kind{Asset, Liability}, to.Account.Kind):
+		s.Type = Refund
 	case contains([]Kind{Asset, Liability}, from.Account.Kind) &&
 		contains([]Kind{Asset, Liability}, to.Account.Kind):
 		s.Type = Transfer
