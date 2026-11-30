@@ -101,13 +101,15 @@ func (s *Server) householdFromPath(w http.ResponseWriter, r *http.Request) (uuid
 // ---------------------------------------------------------------------------
 
 type accountJSON struct {
-	ID           uuid.UUID `json:"id"`
-	Name         string    `json:"name"`
-	Kind         string    `json:"kind"`
-	IsSavings    bool      `json:"is_savings"`
-	Icon         *string   `json:"icon"` // chave do ícone (web/src/lib/icons.ts)
-	GoalCents    *int64    `json:"goal_cents"`
-	BalanceCents int64     `json:"balance_cents"`
+	ID        uuid.UUID `json:"id"`
+	Name      string    `json:"name"`
+	Kind      string    `json:"kind"`
+	IsSavings bool      `json:"is_savings"`
+	Icon      *string   `json:"icon"` // chave do ícone (web/src/lib/icons.ts)
+	GoalCents *int64    `json:"goal_cents"`
+	// Conta criada pelo sistema ("unclassified_expense" = A classificar). Null nas da pessoa.
+	SystemKey    *string `json:"system_key"`
+	BalanceCents int64   `json:"balance_cents"`
 }
 
 // Pela API só se criam esses tipos; "equity" é uso interno (saldo inicial).
@@ -181,7 +183,7 @@ func (s *Server) listAccounts(w http.ResponseWriter, r *http.Request) {
 	for _, a := range rows {
 		out = append(out, accountJSON{
 			ID: a.ID, Name: a.Name, Kind: a.Kind, IsSavings: a.IsSavings,
-			Icon: a.Icon, GoalCents: a.GoalCents, BalanceCents: a.BalanceCents,
+			Icon: a.Icon, GoalCents: a.GoalCents, BalanceCents: a.BalanceCents, SystemKey: a.SystemKey,
 		})
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -279,6 +281,7 @@ func (s *Server) createTransaction(w http.ResponseWriter, r *http.Request) {
 		Description:    description,
 		Source:         "manual",
 		IdempotencyKey: in.IdempotencyKey,
+		MatchKey:       matchKeyOf(description),
 	})
 	if err != nil {
 		writeDBError(w, err)
