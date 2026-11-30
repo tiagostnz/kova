@@ -85,10 +85,12 @@ SELECT
     p.account_id,
     p.amount_cents,
     a.kind        AS account_kind,
-    a.is_savings  AS account_is_savings
+    a.is_savings  AS account_is_savings,
+    b.account_id  AS statement_account_id -- conta do extrato, se veio de importação
 FROM transactions t
 JOIN postings p ON p.transaction_id = t.id
 JOIN accounts a ON a.id = p.account_id
+LEFT JOIN import_batches b ON b.id = t.import_batch_id
 WHERE t.household_id = $1
   AND t.occurred_on >= $2
   AND t.occurred_on < $3
@@ -102,14 +104,15 @@ type ListPostingsInPeriodParams struct {
 }
 
 type ListPostingsInPeriodRow struct {
-	TransactionID    uuid.UUID `json:"transaction_id"`
-	OccurredOn       time.Time `json:"occurred_on"`
-	Description      string    `json:"description"`
-	Source           string    `json:"source"`
-	AccountID        uuid.UUID `json:"account_id"`
-	AmountCents      int64     `json:"amount_cents"`
-	AccountKind      string    `json:"account_kind"`
-	AccountIsSavings bool      `json:"account_is_savings"`
+	TransactionID      uuid.UUID  `json:"transaction_id"`
+	OccurredOn         time.Time  `json:"occurred_on"`
+	Description        string     `json:"description"`
+	Source             string     `json:"source"`
+	AccountID          uuid.UUID  `json:"account_id"`
+	AmountCents        int64      `json:"amount_cents"`
+	AccountKind        string     `json:"account_kind"`
+	AccountIsSavings   bool       `json:"account_is_savings"`
+	StatementAccountID *uuid.UUID `json:"statement_account_id"`
 }
 
 // Lançamentos de um período, já com as linhas e o tipo de cada conta,
@@ -132,6 +135,7 @@ func (q *Queries) ListPostingsInPeriod(ctx context.Context, arg ListPostingsInPe
 			&i.AmountCents,
 			&i.AccountKind,
 			&i.AccountIsSavings,
+			&i.StatementAccountID,
 		); err != nil {
 			return nil, err
 		}
@@ -160,11 +164,13 @@ SELECT
     p.account_id,
     p.amount_cents,
     a.kind        AS account_kind,
-    a.is_savings  AS account_is_savings
+    a.is_savings  AS account_is_savings,
+    b.account_id  AS statement_account_id
 FROM recent r
 JOIN transactions t ON t.id = r.id
 JOIN postings p ON p.transaction_id = t.id
 JOIN accounts a ON a.id = p.account_id
+LEFT JOIN import_batches b ON b.id = t.import_batch_id
 ORDER BY t.occurred_on DESC, t.id DESC, p.amount_cents DESC
 `
 
@@ -175,14 +181,15 @@ type ListRecentPostingsParams struct {
 }
 
 type ListRecentPostingsRow struct {
-	TransactionID    uuid.UUID `json:"transaction_id"`
-	OccurredOn       time.Time `json:"occurred_on"`
-	Description      string    `json:"description"`
-	Source           string    `json:"source"`
-	AccountID        uuid.UUID `json:"account_id"`
-	AmountCents      int64     `json:"amount_cents"`
-	AccountKind      string    `json:"account_kind"`
-	AccountIsSavings bool      `json:"account_is_savings"`
+	TransactionID      uuid.UUID  `json:"transaction_id"`
+	OccurredOn         time.Time  `json:"occurred_on"`
+	Description        string     `json:"description"`
+	Source             string     `json:"source"`
+	AccountID          uuid.UUID  `json:"account_id"`
+	AmountCents        int64      `json:"amount_cents"`
+	AccountKind        string     `json:"account_kind"`
+	AccountIsSavings   bool       `json:"account_is_savings"`
+	StatementAccountID *uuid.UUID `json:"statement_account_id"`
 }
 
 // Os últimos @lim lançamentos até @as_of (hoje), já com as linhas. O LIMIT vale
@@ -206,6 +213,7 @@ func (q *Queries) ListRecentPostings(ctx context.Context, arg ListRecentPostings
 			&i.AmountCents,
 			&i.AccountKind,
 			&i.AccountIsSavings,
+			&i.StatementAccountID,
 		); err != nil {
 			return nil, err
 		}

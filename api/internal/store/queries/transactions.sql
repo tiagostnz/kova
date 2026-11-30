@@ -18,10 +18,12 @@ SELECT
     p.account_id,
     p.amount_cents,
     a.kind        AS account_kind,
-    a.is_savings  AS account_is_savings
+    a.is_savings  AS account_is_savings,
+    b.account_id  AS statement_account_id -- conta do extrato, se veio de importação
 FROM transactions t
 JOIN postings p ON p.transaction_id = t.id
 JOIN accounts a ON a.id = p.account_id
+LEFT JOIN import_batches b ON b.id = t.import_batch_id
 WHERE t.household_id = @household_id
   AND t.occurred_on >= @from_date
   AND t.occurred_on < @to_date
@@ -47,9 +49,11 @@ SELECT
     p.account_id,
     p.amount_cents,
     a.kind        AS account_kind,
-    a.is_savings  AS account_is_savings
+    a.is_savings  AS account_is_savings,
+    b.account_id  AS statement_account_id
 FROM recent r
 JOIN transactions t ON t.id = r.id
 JOIN postings p ON p.transaction_id = t.id
 JOIN accounts a ON a.id = p.account_id
+LEFT JOIN import_batches b ON b.id = t.import_batch_id
 ORDER BY t.occurred_on DESC, t.id DESC, p.amount_cents DESC;

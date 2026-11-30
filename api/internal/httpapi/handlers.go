@@ -203,6 +203,9 @@ type transactionJSON struct {
 	ToAccountID   uuid.UUID `json:"to_account_id"`
 	ToSavings     bool      `json:"to_savings"` // true = "guardei"
 	Source        string    `json:"source"`
+	// Conta do extrato de onde o lançamento veio (só importados). O outro lado é a
+	// categoria, e é ele que dá pra trocar (PATCH .../transactions/{id}).
+	StatementAccountID *uuid.UUID `json:"statement_account_id"`
 }
 
 const maxDescriptionLen = 200
@@ -414,6 +417,8 @@ type postingRow struct {
 	AmountCents      int64     `json:"amount_cents"`
 	AccountKind      string    `json:"account_kind"`
 	AccountIsSavings bool      `json:"account_is_savings"`
+	// Conta do extrato (se veio de importação).
+	StatementAccountID *uuid.UUID `json:"statement_account_id"`
 }
 
 // groupTransactions junta as linhas de cada lançamento (vêm ordenadas por
@@ -436,6 +441,8 @@ func groupTransactions(rows []postingRow) []transactionJSON {
 			Description: head.Description,
 			Source:      head.Source,
 			Type:        "other", // lançamento com mais de 2 linhas (ex.: importação com taxa)
+
+			StatementAccountID: head.StatementAccountID,
 		}
 		if sum, ok := ledger.Describe(lines); ok {
 			item.Type = string(sum.Type)
