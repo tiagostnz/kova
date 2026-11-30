@@ -225,7 +225,7 @@ func TestApagarCasaApagaTudo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = conn.Exec(`INSERT INTO import_batches (household_id, account_id, format) VALUES ($1, $2, 'ofx')`, casa, nubank)
+	_, err = conn.Exec(`INSERT INTO import_batches (household_id, account_id, format, layout) VALUES ($1, $2, 'csv', 'nubank_conta')`, casa, nubank)
 	if err != nil {
 		t.Fatal(err)
 	}
