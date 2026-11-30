@@ -210,6 +210,11 @@ type transactionJSON struct {
 	// visto na conta e no cartão). Os dois lados vêm de banco, então não tem categoria
 	// pra trocar.
 	MirrorAccountID *uuid.UUID `json:"mirror_account_id"`
+	// Estorno: desfaz o lançamento com este id (POST .../transactions/{id}/reversal).
+	// O tipo vem como "reversal".
+	ReversesID *uuid.UUID `json:"reverses_id"`
+	// Lançamento à mão que foi desfeito: continua no histórico, mas não conta mais.
+	Reversed bool `json:"reversed"`
 }
 
 const maxDescriptionLen = 200
@@ -425,6 +430,10 @@ type postingRow struct {
 	StatementAccountID *uuid.UUID `json:"statement_account_id"`
 	// O outro extrato que mostrou o mesmo dinheiro (se foi casado).
 	MirrorAccountID *uuid.UUID `json:"mirror_account_id"`
+	// Este é o estorno de qual lançamento (se for um).
+	ReversesID *uuid.UUID `json:"reverses_id"`
+	// Já foi desfeito por um estorno.
+	Reversed bool `json:"reversed"`
 }
 
 // groupTransactions junta as linhas de cada lançamento (vêm ordenadas por
@@ -450,6 +459,15 @@ func groupTransactions(rows []postingRow) []transactionJSON {
 
 			StatementAccountID: head.StatementAccountID,
 			MirrorAccountID:    head.MirrorAccountID,
+			ReversesID:         head.ReversesID,
+			Reversed:           head.Reversed,
+		}
+		if head.ReversesID != nil {
+			// Estorno: descreve o original que ele desfaz (as linhas com o sinal de volta),
+			// então from/to/valor são os do original e o tipo é "reversal".
+			for k := range lines {
+				lines[k].AmountCents = -lines[k].AmountCents
+			}
 		}
 		if sum, ok := ledger.Describe(lines); ok {
 			item.Type = string(sum.Type)
@@ -457,6 +475,9 @@ func groupTransactions(rows []postingRow) []transactionJSON {
 			item.FromAccountID = sum.From
 			item.ToAccountID = sum.To
 			item.ToSavings = sum.ToSavings
+		}
+		if head.ReversesID != nil {
+			item.Type = "reversal"
 		}
 		out = append(out, item)
 		i = j

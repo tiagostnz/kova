@@ -20,7 +20,9 @@ SELECT
     a.kind        AS account_kind,
     a.is_savings  AS account_is_savings,
     b.account_id  AS statement_account_id, -- conta do extrato, se veio de importação
-    mb.account_id AS mirror_account_id     -- o outro extrato onde o mesmo dinheiro apareceu
+    mb.account_id AS mirror_account_id,    -- o outro extrato onde o mesmo dinheiro apareceu
+    t.reverses_id,                         -- este é o estorno de qual lançamento
+    EXISTS (SELECT 1 FROM transactions rv WHERE rv.reverses_id = t.id)::bool AS reversed
 FROM transactions t
 JOIN postings p ON p.transaction_id = t.id
 JOIN accounts a ON a.id = p.account_id
@@ -53,7 +55,9 @@ SELECT
     a.kind        AS account_kind,
     a.is_savings  AS account_is_savings,
     b.account_id  AS statement_account_id,
-    mb.account_id AS mirror_account_id
+    mb.account_id AS mirror_account_id,
+    t.reverses_id,
+    EXISTS (SELECT 1 FROM transactions rv WHERE rv.reverses_id = t.id)::bool AS reversed
 FROM recent r
 JOIN transactions t ON t.id = r.id
 JOIN postings p ON p.transaction_id = t.id
@@ -80,3 +84,30 @@ SET account_id = @new_account_id
 WHERE transaction_id = @transaction_id
   AND household_id = @household_id
   AND account_id <> @statement_account_id;
+
+-- Trava o lançamento pra desfazer e diz se pode: só manual, que não é estorno e
+-- que ainda não foi desfeito.
+-- name: LockTransactionForReversal :one
+SELECT
+    t.source,
+    t.occurred_on,
+    t.description,
+    t.reverses_id,
+    EXISTS (SELECT 1 FROM transactions rv WHERE rv.reverses_id = t.id)::bool AS reversed
+FROM transactions t
+WHERE t.id = @id
+  AND t.household_id = @household_id
+FOR UPDATE OF t;
+
+-- name: ListPostingsOfTransaction :many
+SELECT account_id, amount_cents
+FROM postings
+WHERE transaction_id = @transaction_id
+  AND household_id = @household_id;
+
+-- O estorno: mesma data e descrição do original (o mês dele volta a bater), sem
+-- match_key (não ensina sugestão de categoria).
+-- name: CreateReversal :one
+INSERT INTO transactions (household_id, occurred_on, description, source, reverses_id)
+VALUES (@household_id, @occurred_on, @description, 'manual', @reverses_id)
+RETURNING id;

@@ -85,6 +85,7 @@ type Transaction struct {
 	MatchKey          *string    `json:"match_key"`
 	MirrorKey         *string    `json:"mirror_key"`
 	MirrorBatchID     *uuid.UUID `json:"mirror_batch_id"`
+	ReversesID        *uuid.UUID `json:"reverses_id"`
 }
 
 type User struct {

@@ -34,10 +34,37 @@ func (q *Queries) CreatePosting(ctx context.Context, arg CreatePostingParams) er
 	return err
 }
 
+const createReversal = `-- name: CreateReversal :one
+INSERT INTO transactions (household_id, occurred_on, description, source, reverses_id)
+VALUES ($1, $2, $3, 'manual', $4)
+RETURNING id
+`
+
+type CreateReversalParams struct {
+	HouseholdID uuid.UUID  `json:"household_id"`
+	OccurredOn  time.Time  `json:"occurred_on"`
+	Description string     `json:"description"`
+	ReversesID  *uuid.UUID `json:"reverses_id"`
+}
+
+// O estorno: mesma data e descrição do original (o mês dele volta a bater), sem
+// match_key (não ensina sugestão de categoria).
+func (q *Queries) CreateReversal(ctx context.Context, arg CreateReversalParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, createReversal,
+		arg.HouseholdID,
+		arg.OccurredOn,
+		arg.Description,
+		arg.ReversesID,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const createTransaction = `-- name: CreateTransaction :one
 INSERT INTO transactions (household_id, occurred_on, description, source, idempotency_key, match_key)
 VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, household_id, occurred_on, description, source, idempotency_key, import_batch_id, installment_plan_id, installment_number, created_by, created_at, match_key, mirror_key, mirror_batch_id
+RETURNING id, household_id, occurred_on, description, source, idempotency_key, import_batch_id, installment_plan_id, installment_number, created_by, created_at, match_key, mirror_key, mirror_batch_id, reverses_id
 `
 
 type CreateTransactionParams struct {
@@ -74,6 +101,7 @@ func (q *Queries) CreateTransaction(ctx context.Context, arg CreateTransactionPa
 		&i.MatchKey,
 		&i.MirrorKey,
 		&i.MirrorBatchID,
+		&i.ReversesID,
 	)
 	return i, err
 }
@@ -89,7 +117,9 @@ SELECT
     a.kind        AS account_kind,
     a.is_savings  AS account_is_savings,
     b.account_id  AS statement_account_id, -- conta do extrato, se veio de importação
-    mb.account_id AS mirror_account_id     -- o outro extrato onde o mesmo dinheiro apareceu
+    mb.account_id AS mirror_account_id,    -- o outro extrato onde o mesmo dinheiro apareceu
+    t.reverses_id,                         -- este é o estorno de qual lançamento
+    EXISTS (SELECT 1 FROM transactions rv WHERE rv.reverses_id = t.id)::bool AS reversed
 FROM transactions t
 JOIN postings p ON p.transaction_id = t.id
 JOIN accounts a ON a.id = p.account_id
@@ -118,6 +148,8 @@ type ListPostingsInPeriodRow struct {
 	AccountIsSavings   bool       `json:"account_is_savings"`
 	StatementAccountID *uuid.UUID `json:"statement_account_id"`
 	MirrorAccountID    *uuid.UUID `json:"mirror_account_id"`
+	ReversesID         *uuid.UUID `json:"reverses_id"`
+	Reversed           bool       `json:"reversed"`
 }
 
 // Lançamentos de um período, já com as linhas e o tipo de cada conta,
@@ -142,7 +174,46 @@ func (q *Queries) ListPostingsInPeriod(ctx context.Context, arg ListPostingsInPe
 			&i.AccountIsSavings,
 			&i.StatementAccountID,
 			&i.MirrorAccountID,
+			&i.ReversesID,
+			&i.Reversed,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPostingsOfTransaction = `-- name: ListPostingsOfTransaction :many
+SELECT account_id, amount_cents
+FROM postings
+WHERE transaction_id = $1
+  AND household_id = $2
+`
+
+type ListPostingsOfTransactionParams struct {
+	TransactionID uuid.UUID `json:"transaction_id"`
+	HouseholdID   uuid.UUID `json:"household_id"`
+}
+
+type ListPostingsOfTransactionRow struct {
+	AccountID   uuid.UUID `json:"account_id"`
+	AmountCents int64     `json:"amount_cents"`
+}
+
+func (q *Queries) ListPostingsOfTransaction(ctx context.Context, arg ListPostingsOfTransactionParams) ([]ListPostingsOfTransactionRow, error) {
+	rows, err := q.db.Query(ctx, listPostingsOfTransaction, arg.TransactionID, arg.HouseholdID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPostingsOfTransactionRow
+	for rows.Next() {
+		var i ListPostingsOfTransactionRow
+		if err := rows.Scan(&i.AccountID, &i.AmountCents); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -172,7 +243,9 @@ SELECT
     a.kind        AS account_kind,
     a.is_savings  AS account_is_savings,
     b.account_id  AS statement_account_id,
-    mb.account_id AS mirror_account_id
+    mb.account_id AS mirror_account_id,
+    t.reverses_id,
+    EXISTS (SELECT 1 FROM transactions rv WHERE rv.reverses_id = t.id)::bool AS reversed
 FROM recent r
 JOIN transactions t ON t.id = r.id
 JOIN postings p ON p.transaction_id = t.id
@@ -199,6 +272,8 @@ type ListRecentPostingsRow struct {
 	AccountIsSavings   bool       `json:"account_is_savings"`
 	StatementAccountID *uuid.UUID `json:"statement_account_id"`
 	MirrorAccountID    *uuid.UUID `json:"mirror_account_id"`
+	ReversesID         *uuid.UUID `json:"reverses_id"`
+	Reversed           bool       `json:"reversed"`
 }
 
 // Os últimos @lim lançamentos até @as_of (hoje), já com as linhas. O LIMIT vale
@@ -224,6 +299,8 @@ func (q *Queries) ListRecentPostings(ctx context.Context, arg ListRecentPostings
 			&i.AccountIsSavings,
 			&i.StatementAccountID,
 			&i.MirrorAccountID,
+			&i.ReversesID,
+			&i.Reversed,
 		); err != nil {
 			return nil, err
 		}
@@ -261,6 +338,47 @@ func (q *Queries) LockTransactionForRecategorize(ctx context.Context, arg LockTr
 	row := q.db.QueryRow(ctx, lockTransactionForRecategorize, arg.ID, arg.HouseholdID)
 	var i LockTransactionForRecategorizeRow
 	err := row.Scan(&i.Source, &i.StatementAccountID, &i.Mirrored)
+	return i, err
+}
+
+const lockTransactionForReversal = `-- name: LockTransactionForReversal :one
+SELECT
+    t.source,
+    t.occurred_on,
+    t.description,
+    t.reverses_id,
+    EXISTS (SELECT 1 FROM transactions rv WHERE rv.reverses_id = t.id)::bool AS reversed
+FROM transactions t
+WHERE t.id = $1
+  AND t.household_id = $2
+FOR UPDATE OF t
+`
+
+type LockTransactionForReversalParams struct {
+	ID          uuid.UUID `json:"id"`
+	HouseholdID uuid.UUID `json:"household_id"`
+}
+
+type LockTransactionForReversalRow struct {
+	Source      string     `json:"source"`
+	OccurredOn  time.Time  `json:"occurred_on"`
+	Description string     `json:"description"`
+	ReversesID  *uuid.UUID `json:"reverses_id"`
+	Reversed    bool       `json:"reversed"`
+}
+
+// Trava o lançamento pra desfazer e diz se pode: só manual, que não é estorno e
+// que ainda não foi desfeito.
+func (q *Queries) LockTransactionForReversal(ctx context.Context, arg LockTransactionForReversalParams) (LockTransactionForReversalRow, error) {
+	row := q.db.QueryRow(ctx, lockTransactionForReversal, arg.ID, arg.HouseholdID)
+	var i LockTransactionForReversalRow
+	err := row.Scan(
+		&i.Source,
+		&i.OccurredOn,
+		&i.Description,
+		&i.ReversesID,
+		&i.Reversed,
+	)
 	return i, err
 }
 

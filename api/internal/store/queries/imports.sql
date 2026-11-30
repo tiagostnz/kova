@@ -76,6 +76,9 @@ WHERE t.household_id = @household_id
   AND a.system_key IS NULL
   AND a.archived_at IS NULL
   AND a.kind <> 'equity'
+  -- Lançamento desfeito (ou o estorno dele) foi erro: não ensina sugestão.
+  AND t.reverses_id IS NULL
+  AND NOT EXISTS (SELECT 1 FROM transactions rv WHERE rv.reverses_id = t.id)
 ORDER BY t.match_key, t.occurred_on DESC, t.id DESC;
 
 -- Já importado (mesma chave) não entra de novo e não dá erro: volta sem linha.
