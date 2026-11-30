@@ -63,6 +63,13 @@ func (s *Server) recategorizeTransaction(w http.ResponseWriter, r *http.Request)
 			"só lançamento importado troca de categoria; o lançado à mão se corrige com um estorno")
 		return
 	}
+	if locked.Mirrored {
+		// Os dois lados vieram de extrato (ex.: pagamento de fatura visto na conta e no
+		// cartão): é uma transferência entre contas suas, não tem categoria pra trocar.
+		writeError(w, http.StatusUnprocessableEntity, "mirrored",
+			"esse lançamento aparece nos extratos das duas contas; é uma transferência entre elas")
+		return
+	}
 	statement := *locked.StatementAccountID
 
 	found, err := q.GetActiveAccounts(ctx, store.GetActiveAccountsParams{HouseholdID: householdID, Ids: []uuid.UUID{in.CounterpartAccountID}})
