@@ -74,7 +74,7 @@ var (
 	// Separador " - " (com espaço de pelo menos um lado). Hífen colado, como em
 	// CNPJ "0001-90" ou "Wi-Fi", não é separador e fica como está.
 	separators = regexp.MustCompile(`(?:\s+-\s*|\s*-\s+)+`)
-	spaces             = regexp.MustCompile(`\s+`)
+	spaces     = regexp.MustCompile(`\s+`)
 )
 
 // Clean tira da descrição o que é dado pessoal de outra pessoa (CPF, agência,
