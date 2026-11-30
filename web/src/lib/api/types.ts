@@ -24,9 +24,10 @@ export type Account = {
 
 /**
  * "refund" = estorno (o dinheiro volta de uma categoria de gasto; vem de importação).
- * "other" = lançamento que não cabe nos outros (ex.: saldo inicial, mais de 2 linhas).
+ * "opening" = saldo inicial (o que já tinha, ou a dívida que já existia, quando a conta entrou).
+ * "other" = lançamento que não cabe nos outros (ex.: mais de 2 linhas).
  */
-export type TransactionType = "income" | "expense" | "transfer" | "refund" | "other"
+export type TransactionType = "income" | "expense" | "transfer" | "refund" | "opening" | "other"
 
 export type Transaction = {
   id: string

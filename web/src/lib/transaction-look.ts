@@ -8,6 +8,7 @@ import {
   PiggyBank,
   SlidersHorizontal,
   Undo2,
+  Wallet,
   type LucideIcon,
 } from "lucide-react"
 
@@ -23,6 +24,7 @@ export function lookOf(t: Transaction): Look {
   if (t.type === "expense") return { verb: "Saiu", icon: ArrowUpRight, sign: -1 }
   // Estorno: o dinheiro de um gasto voltou (ex.: compra cancelada no cartão).
   if (t.type === "refund") return { verb: "Voltou", icon: Undo2, sign: 1 }
+  if (t.type === "opening") return { verb: "Saldo inicial", icon: Wallet, sign: 0 }
   if (t.type === "other") return { verb: "Ajuste", icon: SlidersHorizontal, sign: 0 }
   if (t.to_savings) return { verb: "Guardou", icon: PiggyBank, sign: 0 }
   return { verb: "Transferiu", icon: ArrowLeftRight, sign: 0 }
@@ -36,6 +38,15 @@ export function describe(t: Transaction, byId: Map<string, Account>) {
   const look = lookOf(t)
   const from = byId.get(t.from_account_id)
   const to = byId.get(t.to_account_id)
+  if (t.type === "opening") {
+    // O outro lado é o patrimônio (a pessoa nunca vê). Dinheiro que já tinha entra
+    // positivo; dívida que já existia (cartão) aparece negativa.
+    const fromEquity = from?.kind === "equity"
+    const account = fromEquity ? to : from
+    const cents = fromEquity ? t.amount_cents : -t.amount_cents
+    // Título é a conta ("Nubank"); a linha de baixo já diz "Saldo inicial".
+    return { look, category: account, title: account?.name ?? "Saldo inicial", where: undefined, cents }
+  }
   // A "categoria" que dá o ícone: de onde veio (entrada) ou pra onde foi (saída/caixinha).
   const category = comesIn(t) ? from : to
   const title = t.description || (look.verb === "Guardou" ? `Caixinha ${to?.name ?? ""}` : (category?.name ?? ""))
