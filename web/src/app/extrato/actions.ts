@@ -1,12 +1,12 @@
 "use server"
 
-// Trocar a categoria de um lançamento importado. Roda no servidor do Next e chama
-// a API em Go (que recusa lançamento manual: esse se corrige com estorno).
+// Corrigir lançamentos pelo Extrato: trocar a categoria de um importado, ou desfazer
+// um feito à mão. Roda no servidor do Next e chama a API em Go.
 
 import { revalidatePath } from "next/cache"
 
 import type { ActionResult } from "@/lib/action-result"
-import { ApiError, apiPatch } from "@/lib/api/client"
+import { ApiError, apiPatch, apiPost } from "@/lib/api/client"
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -28,6 +28,30 @@ export async function recategorize(transactionId: string, accountId: string): Pr
   }
 
   // Muda o total do mês e, se for transferência pro cartão, o saldo da tela inicial.
+  revalidatePath("/extrato")
+  revalidatePath("/")
+  return { ok: true, data: null }
+}
+
+/**
+ * Desfaz um lançamento feito à mão: a API grava o inverso (estorno) e os dois se
+ * anulam. Não tem "desfazer o desfazer": errou de novo, lança de novo.
+ */
+export async function undoEntry(transactionId: string): Promise<ActionResult<null>> {
+  const householdId = process.env.KOVA_HOUSEHOLD_ID
+  if (!householdId) return { ok: false, message: "Desfazer precisa da API ligada (KOVA_HOUSEHOLD_ID)." }
+  if (!UUID.test(transactionId)) return { ok: false, message: "Lançamento inválido." }
+
+  try {
+    await apiPost(`/households/${encodeURIComponent(householdId)}/transactions/${transactionId}/reversal`)
+  } catch (err) {
+    if (err instanceof ApiError && err.code !== "unreachable" && err.status < 500) {
+      return { ok: false, message: err.message }
+    }
+    console.error("desfazer falhou", err instanceof Error ? err.message : err)
+    return { ok: false, message: "Não deu pra desfazer agora. Tente de novo." }
+  }
+
   revalidatePath("/extrato")
   revalidatePath("/")
   return { ok: true, data: null }

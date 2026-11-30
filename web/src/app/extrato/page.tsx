@@ -1,14 +1,25 @@
-import { ChevronLeft, ChevronRight, FileUp, Inbox } from "lucide-react"
+import { ChevronLeft, ChevronRight, FileUp, Inbox, PenLine } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
 
 import { AccountIcon } from "@/components/account-icon"
 import { RecategorizeControl } from "@/components/extrato/recategorize-control"
+import { UndoControl } from "@/components/extrato/undo-control"
 import { Money } from "@/components/money"
 import type { Account, Transaction } from "@/lib/api/types"
 import { getExtratoData } from "@/lib/data/extrato"
 import { relativeDayLabel } from "@/lib/dates"
-import { counterpartOf, groupByDay, isUnclassified, monthLabel, monthOf, monthTotals, shiftMonth } from "@/lib/extrato"
+import {
+  canUndo,
+  counterpartOf,
+  groupByDay,
+  isUnclassified,
+  listed,
+  monthLabel,
+  monthOf,
+  monthTotals,
+  shiftMonth,
+} from "@/lib/extrato"
 import { describe } from "@/lib/transaction-look"
 import { cn } from "@/lib/utils"
 
@@ -23,7 +34,7 @@ export default async function ExtratoPage(props: PageProps<"/extrato">) {
 
   const unclassified = data.transactions.filter((t) => isUnclassified(t, byId))
   const onlyUnclassified = filtro === FILTER_UNCLASSIFIED && unclassified.length > 0
-  const shown = onlyUnclassified ? unclassified : data.transactions
+  const shown = onlyUnclassified ? unclassified : listed(data.transactions)
   const totals = monthTotals(data.transactions)
 
   const href = (month: string, filter?: string) => {
@@ -102,6 +113,10 @@ export default async function ExtratoPage(props: PageProps<"/extrato">) {
             <FileUp className="size-4" aria-hidden />
             Importar um extrato
           </Link>
+          <Link href="/lancar" className="inline-flex items-center gap-2 text-sm text-primary underline-offset-4 hover:underline">
+            <PenLine className="size-4" aria-hidden />
+            Lançar à mão
+          </Link>
         </div>
       ) : (
         groupByDay(shown).map((group) => (
@@ -136,15 +151,16 @@ function ExtratoRow({
   const counterpart = editable ? counterpartOf(t) : null
 
   return (
-    <li className="flex items-start gap-3 px-3.5 py-3">
+    // Desfeito continua na lista (histórico), riscado e apagado; não entra nos totais.
+    <li className={cn("flex items-start gap-3 px-3.5 py-3", t.reversed && "opacity-60")}>
       <AccountIcon name={category?.icon} />
       <div className="min-w-0 flex-1">
         <div className="flex items-start justify-between gap-3">
-          <p className="line-clamp-2 font-medium break-words">{title}</p>
+          <p className={cn("line-clamp-2 font-medium break-words", t.reversed && "line-through")}>{title}</p>
           <Money
             cents={cents}
             signed={look.sign === 1}
-            className={cn("text-sm font-medium", look.sign === 1 && "text-money-in")}
+            className={cn("text-sm font-medium", look.sign === 1 && !t.reversed && "text-money-in", t.reversed && "line-through")}
           />
         </div>
         <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
@@ -152,7 +168,13 @@ function ExtratoRow({
           {look.verb}
           {where && <> · {where}</>}
           {t.mirror_account_id && <> · nos dois extratos</>}
+          {t.reversed && <> · desfeito</>}
         </p>
+        {editable && canUndo(t) && (
+          <div className="mt-1.5">
+            <UndoControl transactionId={t.id} description={t.description} />
+          </div>
+        )}
         {counterpart && t.statement_account_id && (
           <div className="mt-2">
             <RecategorizeControl
