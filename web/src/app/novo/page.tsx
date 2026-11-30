@@ -29,19 +29,19 @@ export default function NovoPage() {
           </Link>
         </li>
         <li>
-          {/* Ainda não existe: fica visível pra mostrar o que vem, mas não é clicável. */}
-          <div
-            aria-disabled
-            className="flex items-center gap-3 rounded-xl ink-border border-border bg-card p-4 text-card-foreground opacity-60"
+          <Link
+            href="/lancar"
+            className="flex items-center gap-3 rounded-xl ink-border border-border bg-card p-4 text-card-foreground hover:bg-accent"
           >
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-highlight text-highlight-foreground">
               <PenLine className="size-5" aria-hidden />
             </span>
             <span className="min-w-0 flex-1">
               <span className="block font-medium">Lançar à mão</span>
-              <span className="block text-sm text-muted-foreground">Em breve</span>
+              <span className="block text-sm text-muted-foreground">Saiu, entrou, guardei ou transferi</span>
             </span>
-          </div>
+            <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
+          </Link>
         </li>
       </ul>
     </section>

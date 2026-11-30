@@ -24,6 +24,15 @@ export function apiGet<T>(path: string): Promise<T> {
   return request<T>(path, { method: "GET" })
 }
 
+/** POST com corpo JSON (ou sem corpo). */
+export function apiPost<T>(path: string, body?: unknown): Promise<T> {
+  return request<T>(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+}
+
 /** POST multipart (upload de arquivo). O fetch monta o Content-Type com o boundary. */
 export function apiPostForm<T>(path: string, form: FormData): Promise<T> {
   return request<T>(path, { method: "POST", body: form }, 15000)
