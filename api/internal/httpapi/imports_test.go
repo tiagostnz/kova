@@ -175,3 +175,107 @@ func TestImportacaoNubankCartaoComEstorno(t *testing.T) {
 		}
 	}
 }
+
+func TestReclassificarImportado(t *testing.T) {
+	api := newTestAPI(t)
+	casa := api.mustCreate("/households", map[string]any{"name": "Casa da reclassificação"})
+	base := "/households/" + casa
+	t.Cleanup(func() { deleteHousehold(t, casa) })
+
+	nubank := api.mustCreate(base+"/accounts", map[string]any{"name": "Nubank", "kind": "asset"})
+	cartao := api.mustCreate(base+"/accounts", map[string]any{"name": "Cartão", "kind": "liability"})
+	comida := api.mustCreate(base+"/accounts", map[string]any{"name": "Comida", "kind": "expense"})
+	salario := api.mustCreate(base+"/accounts", map[string]any{"name": "Salário", "kind": "income"})
+
+	file, err := os.ReadFile("../importer/testdata/nubank-conta.csv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Importa sem escolher nada: tudo cai em "A classificar".
+	var res importResultJSON
+	if code := api.upload(base+"/imports", nubank, file, nil, &res); code != 201 || res.Imported != 4 {
+		t.Fatalf("importar: %d %+v", code, res)
+	}
+
+	var month []transactionJSON
+	api.do("GET", base+"/transactions?month=2026-11", nil, &month)
+	byDesc := map[string]transactionJSON{}
+	for _, tx := range month {
+		byDesc[tx.Description] = tx
+		if tx.StatementAccountID == nil || tx.StatementAccountID.String() != nubank {
+			t.Errorf("%q sem a conta do extrato: %v", tx.Description, tx.StatementAccountID)
+		}
+	}
+	padaria := byDesc["Compra no débito - Padaria Pão Quente"]
+	fatura := byDesc["Pagamento de fatura"]
+
+	patch := func(txID, account string) (int, string) {
+		var out struct {
+			Error apiError `json:"error"`
+		}
+		code := api.do("PATCH", base+"/transactions/"+txID, map[string]any{"counterpart_account_id": account}, &out)
+		return code, out.Error.Code
+	}
+	if code, _ := patch(padaria.ID.String(), comida); code != http.StatusNoContent {
+		t.Fatalf("padaria -> Comida: status %d", code)
+	}
+	// Pagamento de fatura vira transferência pro cartão (e abate a dívida).
+	if code, _ := patch(fatura.ID.String(), cartao); code != http.StatusNoContent {
+		t.Fatalf("fatura -> Cartão: status %d", code)
+	}
+
+	api.do("GET", base+"/transactions?month=2026-11", nil, &month)
+	for _, tx := range month {
+		switch tx.Description {
+		case "Compra no débito - Padaria Pão Quente":
+			if tx.Type != "expense" || tx.ToAccountID.String() != comida {
+				t.Errorf("padaria depois de reclassificar: %+v", tx)
+			}
+		case "Pagamento de fatura":
+			if tx.Type != "transfer" || tx.ToAccountID.String() != cartao || tx.AmountCents != 101410 {
+				t.Errorf("fatura depois de reclassificar: %+v", tx)
+			}
+		}
+	}
+	balances := map[string]int64{}
+	var accounts []accountJSON
+	api.do("GET", base+"/accounts", nil, &accounts)
+	for _, a := range accounts {
+		balances[a.Name] = a.BalanceCents
+	}
+	// Saldo do Nubank não muda (só o outro lado trocou); Comida e Cartão recebem.
+	want := map[string]int64{"Nubank": 130300, "Comida": 3290, "Cartão": 101410, "A classificar": 15000}
+	for name, cents := range want {
+		if balances[name] != cents {
+			t.Errorf("saldo %s = %d, esperava %d", name, balances[name], cents)
+		}
+	}
+
+	// A próxima importação já aprende com a reclassificação.
+	next := []byte("Data,Valor,Identificador,Descrição\n03/12/2026,-12.00,6721a1b0-0000-4000-8000-000000000099,Compra no débito - Padaria Pão Quente\n")
+	var prev importPreviewJSON
+	api.upload(base+"/imports/preview", nubank, next, nil, &prev)
+	if s := prev.Rows[0].SuggestedAccountID; s == nil || s.String() != comida {
+		t.Errorf("sugestão depois de reclassificar = %v, esperava Comida", s)
+	}
+
+	// Recusas.
+	manual := api.mustCreate(base+"/transactions", map[string]any{
+		"type": "income", "amount_cents": 1000, "from_account_id": salario, "to_account_id": nubank,
+	})
+	casos := []struct {
+		nome, tx, account string
+		status            int
+		code              string
+	}{
+		{"lançado à mão", manual, comida, 422, "not_imported"},
+		{"a própria conta do extrato", padaria.ID.String(), nubank, 422, "validation"},
+		{"conta que não existe", padaria.ID.String(), "00000000-0000-7000-8000-000000000000", 422, "validation"},
+		{"lançamento que não existe", "00000000-0000-7000-8000-000000000000", comida, 404, "not_found"},
+	}
+	for _, c := range casos {
+		if code, errCode := patch(c.tx, c.account); code != c.status || errCode != c.code {
+			t.Errorf("%s: esperava %d/%s, veio %d/%s", c.nome, c.status, c.code, code, errCode)
+		}
+	}
+}

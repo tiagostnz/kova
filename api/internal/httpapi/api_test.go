@@ -75,7 +75,7 @@ func (a *testAPI) do(method, path string, body any, out any) int {
 		a.t.Fatal(err)
 	}
 	defer res.Body.Close()
-	if out != nil {
+	if out != nil && res.StatusCode != http.StatusNoContent {
 		if err := json.NewDecoder(res.Body).Decode(out); err != nil {
 			a.t.Fatalf("%s %s: resposta não é JSON: %v", method, path, err)
 		}
