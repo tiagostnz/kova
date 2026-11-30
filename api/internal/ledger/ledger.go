@@ -31,6 +31,10 @@ const (
 	// de gasto pra conta (ex.: compra estornada no cartão). Vem de importação;
 	// a pessoa não lança estorno à mão, então o Build não aceita.
 	Refund Type = "refund"
+	// Opening (saldo inicial) também só aparece no Describe: o dinheiro que a pessoa
+	// já tinha (ou a dívida que já existia) quando a conta entrou no Kova. O outro
+	// lado é a conta de patrimônio ("equity"), que a pessoa nunca vê.
+	Opening Type = "opening"
 )
 
 // Kind é o tipo contábil da conta (coluna accounts.kind).
@@ -159,6 +163,8 @@ func Describe(lines []Line) (s Summary, ok bool) {
 		s.Type = Expense
 	case from.Account.Kind == ExpenseK && contains([]Kind{Asset, Liability}, to.Account.Kind):
 		s.Type = Refund
+	case from.Account.Kind == Equity || to.Account.Kind == Equity:
+		s.Type = Opening
 	case contains([]Kind{Asset, Liability}, from.Account.Kind) &&
 		contains([]Kind{Asset, Liability}, to.Account.Kind):
 		s.Type = Transfer

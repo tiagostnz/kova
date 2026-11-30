@@ -137,3 +137,23 @@ func TestDescribeIgnoraLancamentosComplexos(t *testing.T) {
 		t.Fatal("lançamento de 3 linhas não deveria virar resumo simples")
 	}
 }
+
+func TestDescribeSaldoInicialEEstorno(t *testing.T) {
+	nubank, cartao, patrimonio, comida := acc(Asset), acc(Liability), acc(Equity), acc(ExpenseK)
+
+	// Dinheiro que já existia: patrimônio -> Nubank.
+	s, ok := Describe([]Line{{Account: nubank, AmountCents: 82000}, {Account: patrimonio, AmountCents: -82000}})
+	if !ok || s.Type != Opening || s.To != nubank.ID || s.AmountCents != 82000 {
+		t.Errorf("saldo inicial de conta: %+v %v", s, ok)
+	}
+	// Dívida que já existia: cartão -> patrimônio.
+	s, ok = Describe([]Line{{Account: cartao, AmountCents: -40000}, {Account: patrimonio, AmountCents: 40000}})
+	if !ok || s.Type != Opening || s.From != cartao.ID || s.AmountCents != 40000 {
+		t.Errorf("saldo inicial de cartão: %+v %v", s, ok)
+	}
+	// Estorno: gasto -> cartão.
+	s, ok = Describe([]Line{{Account: cartao, AmountCents: 1250}, {Account: comida, AmountCents: -1250}})
+	if !ok || s.Type != Refund || s.From != comida.ID {
+		t.Errorf("estorno: %+v %v", s, ok)
+	}
+}
