@@ -21,7 +21,7 @@ export function EmptyHome({ userName }: { userName: string }) {
         >
           Cadastrar conta
         </Link>
-        <Link href="/novo" className="rounded-lg ink-border border-border px-4 py-2 text-sm font-medium">
+        <Link href="/importar" className="rounded-lg ink-border border-border px-4 py-2 text-sm font-medium">
           Importar extrato
         </Link>
       </div>

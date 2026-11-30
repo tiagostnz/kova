@@ -1,4 +1,12 @@
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, PiggyBank, type LucideIcon } from "lucide-react"
+import {
+  ArrowDownLeft,
+  ArrowLeftRight,
+  ArrowUpRight,
+  PiggyBank,
+  SlidersHorizontal,
+  Undo2,
+  type LucideIcon,
+} from "lucide-react"
 import Link from "next/link"
 
 import { AccountIcon } from "@/components/account-icon"
@@ -16,9 +24,15 @@ type Look = { verb: string; icon: LucideIcon; sign: 1 | -1 | 0 }
 function lookOf(t: Transaction): Look {
   if (t.type === "income") return { verb: "Entrou", icon: ArrowDownLeft, sign: 1 }
   if (t.type === "expense") return { verb: "Saiu", icon: ArrowUpRight, sign: -1 }
+  // Estorno: o dinheiro de um gasto voltou (ex.: compra cancelada no cartão).
+  if (t.type === "refund") return { verb: "Voltou", icon: Undo2, sign: 1 }
+  if (t.type === "other") return { verb: "Ajuste", icon: SlidersHorizontal, sign: 0 }
   if (t.to_savings) return { verb: "Guardou", icon: PiggyBank, sign: 0 }
   return { verb: "Transferiu", icon: ArrowLeftRight, sign: 0 }
 }
+
+/** Entrada e estorno vêm DE uma categoria; o resto vai PRA uma. */
+const comesIn = (t: Transaction) => t.type === "income" || t.type === "refund"
 
 export function RecentList({
   transactions,
@@ -49,9 +63,9 @@ export function RecentList({
           const from = byId.get(t.from_account_id)
           const to = byId.get(t.to_account_id)
           // A "categoria" que dá o ícone: de onde veio (entrada) ou pra onde foi (saída/caixinha).
-          const category = t.type === "income" ? from : to
+          const category = comesIn(t) ? from : to
           const title = t.description || (look.verb === "Guardou" ? `Caixinha ${to?.name ?? ""}` : category?.name)
-          const where = t.type === "income" ? to?.name : from?.name
+          const where = comesIn(t) ? to?.name : from?.name
 
           return (
             <li key={t.id} className="flex items-center gap-3 px-3.5 py-3">

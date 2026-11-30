@@ -35,7 +35,9 @@ export function AppNav() {
     >
       <ul className="mx-auto flex max-w-md items-center justify-around px-2 py-2 md:h-full md:flex-col md:justify-center md:gap-4">
         {items.map(({ href, label, icon: Icon }) => {
-          const active = href === "/" ? pathname === "/" : pathname.startsWith(href)
+          // /importar é um caminho do "Adicionar": o botão do meio continua aceso lá.
+          const active =
+            href === "/" ? pathname === "/" : pathname.startsWith(href) || (href === "/novo" && pathname.startsWith("/importar"))
           const isAdd = href === "/novo"
 
           return (
