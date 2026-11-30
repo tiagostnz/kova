@@ -59,6 +59,7 @@ export function mockTransactions(today: string): Transaction[] {
     to_account_id: to,
     to_savings: mockAccounts.find((a) => a.id === to)?.is_savings ?? false,
     source: "demo",
+    statement_account_id: null,
   })
 
   return [

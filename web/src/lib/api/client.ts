@@ -29,6 +29,15 @@ export function apiPostForm<T>(path: string, form: FormData): Promise<T> {
   return request<T>(path, { method: "POST", body: form }, 15000)
 }
 
+/** PATCH com corpo JSON. A API responde 204 (sem corpo) quando dá certo. */
+export function apiPatch(path: string, body: unknown): Promise<void> {
+  return request<void>(path, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  })
+}
+
 async function request<T>(path: string, init: RequestInit, timeoutMs = 5000): Promise<T> {
   let res: Response
   try {
@@ -47,5 +56,6 @@ async function request<T>(path: string, init: RequestInit, timeoutMs = 5000): Pr
     const body = await res.json().catch(() => null)
     throw new ApiError(res.status, body?.error?.code ?? "unknown", body?.error?.message ?? res.statusText)
   }
+  if (res.status === 204) return undefined as T
   return res.json() as Promise<T>
 }

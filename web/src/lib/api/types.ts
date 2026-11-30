@@ -38,6 +38,11 @@ export type Transaction = {
   to_account_id: string
   to_savings: boolean // true = "guardei"
   source: "manual" | "import" | "pluggy" | "demo"
+  /**
+   * Conta do extrato de onde veio (só importados). O outro lado é a categoria, e é
+   * só ele que dá pra trocar. Null = lançado à mão (não muda; corrige com estorno).
+   */
+  statement_account_id: string | null
 }
 
 // ---------------------------------------------------------------------------
