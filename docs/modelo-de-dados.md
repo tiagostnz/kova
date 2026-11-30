@@ -122,6 +122,7 @@ erDiagram
         uuid import_batch_id FK
         text mirror_key UK "linha do outro extrato casada com este"
         uuid mirror_batch_id FK
+        uuid reverses_id FK,UK "estorno: desfaz este lançamento"
         uuid installment_plan_id FK
         smallint installment_number "1 de 10, 2 de 10..."
         uuid created_by FK
@@ -264,6 +265,24 @@ quando os dois tiverem extrato.
 
 Ainda não faz: importar OFX, e casar lançamento **manual** com linha de extrato
 (conciliação). Hoje só importado casa com importado.
+
+## Desfazer um lançamento feito à mão
+
+Ledger não se edita nem se apaga. Pra corrigir um lançamento manual, o Kova grava o
+**estorno**: as mesmas contas, com os valores de sinal trocado. O saldo volta ao que era
+e os dois ficam no histórico, como num banco de verdade.
+
+- `POST /households/{id}/transactions/{tx}/reversal`. O estorno guarda `reverses_id` (o
+  original), com `UNIQUE`: cada lançamento só se desfaz uma vez, mesmo com dois cliques ao
+  mesmo tempo.
+- **Mesma data do original**, de propósito: o total do mês em que o erro aconteceu volta a
+  bater. Quando foi desfeito fica em `created_at`.
+- **Só manual.** Importado veio do banco (reclassifica; ver acima). Estorno não se desfaz
+  (`is_reversal`): errou de novo, lança de novo.
+- Na API, o original vem com `reversed: true` e o estorno com `type: "reversal"`, que
+  descreve o original (mesmo from/to e valor). A tela não mostra o estorno como linha: mostra
+  o original riscado, "desfeito", fora dos totais.
+- O que foi desfeito **não ensina sugestão de categoria** na importação: foi erro.
 
 ## Decisões tomadas
 

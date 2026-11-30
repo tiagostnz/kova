@@ -115,13 +115,27 @@ conta e no cartão), a prévia mostra de onde ela é e já começa em "É o mesm
 confirmar casa as duas, sem duplicar. Pra testar, importe `nubank-conta.csv` no Nubank e
 depois `nubank-cartao.csv` no cartão.
 
+## Lançar à mão: `/lancar`
+
+| Arquivo | O que é |
+|---|---|
+| `components/entry/entry-form.tsx` | A tela: abas Saiu / Entrou / Guardei / Transferi, valor, contas, descrição e data |
+| `app/lancar/actions.ts` | Server Action que grava (confere tudo de novo antes de mandar pra API) |
+| `lib/entry-form.ts` | O que cada aba grava e quais contas aparecem em cada ponta (com teste) |
+| `lib/money.ts` (`parseBRL`) | Lê "30", "12,50", "1.234,56" em centavos, sem float (com teste) |
+
+`/lancar?tipo=guardei` abre direto numa aba. Cada formulário manda uma chave única
+(`idempotency_key`): clique duplo em "Salvar" não grava duas vezes. Depois de salvar, a
+tela fica pronta pro próximo, na mesma aba e com as mesmas contas.
+
 ## Extrato: `/extrato`
 
 | Arquivo | O que é |
 |---|---|
 | `app/extrato/page.tsx` | Mês, totais de entrou e saiu, lista por dia, aviso do que falta classificar |
 | `components/extrato/recategorize-control.tsx` | Trocar a categoria de um importado direto na linha |
-| `lib/extrato.ts` | Regras sem tela: navegar meses, somar, agrupar por dia, achar "A classificar" (com teste) |
+| `components/extrato/undo-control.tsx` | "Desfazer" de um lançamento feito à mão (pede confirmação na linha) |
+| `lib/extrato.ts` | Regras sem tela: navegar meses, somar, agrupar por dia, achar "A classificar", o que dá pra desfazer (com teste) |
 | `lib/transaction-look.ts` | "Entrou / Saiu / Voltou / Saldo inicial": o mesmo jeito de mostrar na tela inicial e no Extrato |
 
 URLs: `/extrato?mes=2026-10` abre outro mês; `/extrato?filtro=classificar` mostra só o que

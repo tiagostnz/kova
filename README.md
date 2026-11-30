@@ -57,6 +57,7 @@ Valores sempre em centavos; datas em `AAAA-MM-DD`.
 | `POST` | `/households/{id}/transactions` | Registra "entrou", "saiu" ou "transferi" |
 | `GET` | `/households/{id}/transactions?month=AAAA-MM` | Lançamentos do mês |
 | `GET` | `/households/{id}/transactions/recent?limit=N` | Últimos N lançamentos até hoje (padrão 10, máximo 50) |
+| `POST` | `/households/{id}/transactions/{tx}/reversal` | Desfaz um lançamento feito à mão: grava o estorno (o inverso), e os dois se anulam |
 | `PATCH` | `/households/{id}/transactions/{tx}` | Troca a categoria de um importado (`counterpart_account_id`); manual e casado com outro extrato são recusados |
 | `POST` | `/households/{id}/imports/preview` | Lê um extrato (multipart: `account_id`, `file`) e mostra a prévia, sem gravar; marca o que já está em outro extrato (`mirror`) |
 | `POST` | `/households/{id}/imports` | Importa o extrato (mesmo arquivo + `choices`: categoria, `"skip"` ou `"same"` por linha) |
