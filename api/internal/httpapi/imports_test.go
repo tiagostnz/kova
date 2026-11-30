@@ -279,3 +279,148 @@ func TestReclassificarImportado(t *testing.T) {
 		}
 	}
 }
+
+// Pagar a fatura aparece nos dois extratos. Seja qual for a ordem de importação, o
+// dinheiro só sai da conta uma vez.
+func TestPagamentoDeFaturaNosDoisExtratos(t *testing.T) {
+	conta, err := os.ReadFile("../importer/testdata/nubank-conta.csv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fatura, err := os.ReadFile("../importer/testdata/nubank-cartao.csv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Conta: 2.500 − 32,90 − 150 − 1.014,10. Cartão: compras de 224,40, estorno de
+	// 12,50 e o pagamento de 1.014,10 (positivo = a dívida diminuiu).
+	const wantNubank, wantCartao = 130300, 80220
+
+	checkBalances := func(t *testing.T, api *testAPI, base string) {
+		t.Helper()
+		var accounts []accountJSON
+		api.do("GET", base+"/accounts", nil, &accounts)
+		for _, a := range accounts {
+			if a.Name == "Nubank" && a.BalanceCents != wantNubank {
+				t.Errorf("Nubank = %d, esperava %d (a fatura saiu duas vezes?)", a.BalanceCents, wantNubank)
+			}
+			if a.Name == "Cartão" && a.BalanceCents != wantCartao {
+				t.Errorf("Cartão = %d, esperava %d", a.BalanceCents, wantCartao)
+			}
+		}
+	}
+	// A linha da prévia que tem espelho (tem que ser uma só: o pagamento).
+	mirrored := func(t *testing.T, prev importPreviewJSON) importRowJSON {
+		t.Helper()
+		var found []importRowJSON
+		for _, r := range prev.Rows {
+			if r.Mirror != nil {
+				found = append(found, r)
+			}
+		}
+		if len(found) != 1 || prev.Mirrors != 1 {
+			t.Fatalf("esperava 1 linha casada, veio %d (mirrors=%d)", len(found), prev.Mirrors)
+		}
+		return found[0]
+	}
+
+	t.Run("conta antes, pagamento a classificar", func(t *testing.T) {
+		api := newTestAPI(t)
+		casa := api.mustCreate("/households", map[string]any{"name": "Casa dos dois extratos"})
+		base := "/households/" + casa
+		t.Cleanup(func() { deleteHousehold(t, casa) })
+		nubank := api.mustCreate(base+"/accounts", map[string]any{"name": "Nubank", "kind": "asset"})
+		cartao := api.mustCreate(base+"/accounts", map[string]any{"name": "Cartão", "kind": "liability"})
+
+		var res importResultJSON
+		if code := api.upload(base+"/imports", nubank, conta, nil, &res); code != 201 || res.Imported != 4 {
+			t.Fatalf("importar conta: %d %+v", code, res)
+		}
+
+		var prev importPreviewJSON
+		api.upload(base+"/imports/preview", cartao, fatura, nil, &prev)
+		row := mirrored(t, prev)
+		if row.Description != "Pagamento recebido" || row.Mirror.AlreadyTransfer ||
+			row.Mirror.Description != "Pagamento de fatura" || row.Mirror.StatementAccountID.String() != nubank {
+			t.Fatalf("espelho: %+v / %+v", row, row.Mirror)
+		}
+
+		if code := api.upload(base+"/imports", cartao, fatura, map[string]string{row.Key: "same"}, &res); code != 201 ||
+			res.Imported != 6 || res.Linked != 1 {
+			t.Fatalf("importar fatura: %d %+v", code, res)
+		}
+		checkBalances(t, api, base)
+
+		// Virou UM lançamento: transferência da conta pro cartão, vista nos dois extratos.
+		var month []transactionJSON
+		api.do("GET", base+"/transactions?month=2026-11", nil, &month)
+		var pagamento *transactionJSON
+		for i, tx := range month {
+			if tx.Description == "Pagamento recebido" {
+				t.Errorf("a linha da fatura virou lançamento separado: %+v", tx)
+			}
+			if tx.Description == "Pagamento de fatura" {
+				pagamento = &month[i]
+			}
+		}
+		if pagamento == nil || pagamento.Type != "transfer" || pagamento.ToAccountID.String() != cartao ||
+			pagamento.MirrorAccountID == nil || pagamento.MirrorAccountID.String() != cartao {
+			t.Fatalf("pagamento: %+v", pagamento)
+		}
+
+		// Os dois lados são de banco: não tem categoria pra trocar.
+		var out struct {
+			Error apiError `json:"error"`
+		}
+		if code := api.do("PATCH", base+"/transactions/"+pagamento.ID.String(),
+			map[string]any{"counterpart_account_id": nubank}, &out); code != 422 || out.Error.Code != "mirrored" {
+			t.Errorf("reclassificar casado: %d %+v", code, out.Error)
+		}
+
+		// Importar a fatura de novo: a linha casada também conta como "já está no Kova".
+		api.upload(base+"/imports/preview", cartao, fatura, nil, &prev)
+		if prev.Duplicates != 7 || prev.New != 0 || prev.Mirrors != 0 {
+			t.Fatalf("prévia de novo: %+v", prev)
+		}
+		if code := api.upload(base+"/imports", cartao, fatura, nil, &res); code != 200 || res.SkippedExisting != 7 || res.BatchID != nil {
+			t.Fatalf("reimportar: %d %+v", code, res)
+		}
+		checkBalances(t, api, base)
+	})
+
+	t.Run("fatura antes, pagamento já como transferência", func(t *testing.T) {
+		api := newTestAPI(t)
+		casa := api.mustCreate("/households", map[string]any{"name": "Casa dos dois extratos 2"})
+		base := "/households/" + casa
+		t.Cleanup(func() { deleteHousehold(t, casa) })
+		nubank := api.mustCreate(base+"/accounts", map[string]any{"name": "Nubank", "kind": "asset"})
+		cartao := api.mustCreate(base+"/accounts", map[string]any{"name": "Cartão", "kind": "liability"})
+
+		// Na fatura, a pessoa diz que o pagamento veio do Nubank.
+		var prev importPreviewJSON
+		api.upload(base+"/imports/preview", cartao, fatura, nil, &prev)
+		if prev.Mirrors != 0 {
+			t.Fatalf("nada pra casar ainda: %+v", prev)
+		}
+		var res importResultJSON
+		if code := api.upload(base+"/imports", cartao, fatura, map[string]string{prev.Rows[6].Key: nubank}, &res); code != 201 {
+			t.Fatalf("importar fatura: %d %+v", code, res)
+		}
+
+		api.upload(base+"/imports/preview", nubank, conta, nil, &prev)
+		row := mirrored(t, prev)
+		if row.Description != "Pagamento de fatura" || !row.Mirror.AlreadyTransfer {
+			t.Fatalf("espelho: %+v / %+v", row, row.Mirror)
+		}
+
+		// "same" numa linha sem espelho: recusado.
+		if code := api.upload(base+"/imports", nubank, conta, map[string]string{prev.Rows[1].Key: "same"}, nil); code != 409 {
+			t.Fatalf("same sem espelho: esperava 409, veio %d", code)
+		}
+
+		if code := api.upload(base+"/imports", nubank, conta, map[string]string{row.Key: "same"}, &res); code != 201 ||
+			res.Imported != 3 || res.Linked != 1 {
+			t.Fatalf("importar conta: %d %+v", code, res)
+		}
+		checkBalances(t, api, base)
+	})
+}
