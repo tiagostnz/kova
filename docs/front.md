@@ -99,6 +99,17 @@ Contas, categorias e caixinhas não usam emoji: o banco guarda uma **chave de í
 | `app/loading.tsx` | Skeleton enquanto carrega |
 | `app/error.tsx` | Tela de erro com "Tentar de novo" |
 
+## Importar extrato: `/importar`
+
+| Arquivo | O que é |
+|---|---|
+| `components/import/import-flow.tsx` | Os 3 passos: conta e arquivo, prévia com categoria por linha, resultado |
+| `app/importar/actions.ts` | Server Actions que repassam o arquivo pra API (o navegador nunca chama a API) |
+| `lib/import-options.ts` | Quais contas recebem extrato e as opções de categoria de cada linha (com teste) |
+
+Só funciona com a API ligada (`KOVA_HOUSEHOLD_ID`): importar grava de verdade. Pra testar
+sem um extrato seu, use os arquivos inventados em `api/internal/importer/testdata/`.
+
 ## Ver cada estado sem quebrar nada
 
 Só em desenvolvimento, a URL força um estado da tela inicial:

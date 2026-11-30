@@ -146,6 +146,7 @@ erDiagram
         uuid household_id FK
         uuid account_id FK
         text format "csv | ofx"
+        text layout "nubank_conta | nubank_cartao"
         int row_count
     }
 ```
@@ -195,6 +196,39 @@ saldo das contas do dia a dia (ativos que não são caixinha)
 
 A fase 1a calcula só a primeira e a segunda linha. As outras dependem de recorrências e
 parcelas, que vêm depois.
+
+## Importação de extrato
+
+Código em `api/internal/importer` (leitura do arquivo) e `api/internal/httpapi/imports.go`
+(prévia e gravação). Por enquanto: CSV da conta e da fatura do Nubank.
+
+- **Cada linha vira um lançamento de duas linhas**: a conta importada recebe o valor do
+  extrato (negativo = saiu dela) e o outro lado recebe o inverso. O outro lado é a
+  categoria escolhida na prévia, outra conta sua (transferência, pagamento de fatura) ou
+  "A classificar".
+- **Sem duplicata**: cada linha tem uma chave estável (`idempotency_key`). Na conta, é o
+  identificador que o próprio Nubank dá. Na fatura, que não tem identificador, é um hash
+  de data + descrição + valor + ordem entre compras idênticas no mesmo dia. Importar o
+  mesmo arquivo, ou um período que se sobrepõe, não duplica nada.
+- **Prévia sem estado**: a prévia não grava nada; na confirmação o front manda o mesmo
+  arquivo de novo com as escolhas. Como a leitura é determinística, não precisa de
+  tabela temporária, e o extrato não fica guardado em lugar nenhum.
+- **Sugestão de categoria**: `transactions.match_key` guarda a descrição "achatada"
+  (`ifood restaurante sabor`). Na prévia, cada linha sugere a conta usada no lançamento
+  mais recente com a mesma chave.
+- **"A classificar"**: duas contas criadas pelo sistema na primeira importação (uma de
+  gasto, uma de entrada), achadas por `accounts.system_key` e não pelo nome.
+- **Estorno**: compra estornada no cartão vira um lançamento do gasto pra conta. A API
+  devolve como `type: "refund"`.
+- **LGPD**: a descrição perde CPF, agência e número de conta de terceiros antes de ser
+  gravada (o Pix do Nubank traz isso). CNPJ fica: é de empresa, não de pessoa.
+- **Importado é espelho do banco** (decidido em [pluggy.md](pluggy.md)): quando a fonte
+  corrigir uma linha, o Kova acompanha. Lançamento manual continua imutável.
+
+Ainda não faz: casar a mesma transferência vista dos dois lados (o pagamento de fatura
+aparece no extrato da conta **e** na fatura) e importar OFX. Os saldos ficam certos de
+qualquer jeito; o que duplica é o total por categoria se a pessoa classificar os dois
+lados como gasto/entrada.
 
 ## Decisões tomadas
 

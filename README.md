@@ -57,6 +57,8 @@ Valores sempre em centavos; datas em `AAAA-MM-DD`.
 | `POST` | `/households/{id}/transactions` | Registra "entrou", "saiu" ou "transferi" |
 | `GET` | `/households/{id}/transactions?month=AAAA-MM` | Lançamentos do mês |
 | `GET` | `/households/{id}/transactions/recent?limit=N` | Últimos N lançamentos até hoje (padrão 10, máximo 50) |
+| `POST` | `/households/{id}/imports/preview` | Lê um extrato (multipart: `account_id`, `file`) e mostra a prévia, sem gravar |
+| `POST` | `/households/{id}/imports` | Importa o extrato (mesmo arquivo + `choices`: categoria ou `"skip"` por linha) |
 
 O front nunca fala em débito e crédito. Ele manda o lançamento do jeito da pessoa:
 
