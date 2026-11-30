@@ -120,6 +120,8 @@ erDiagram
         text source "manual | import | pluggy | demo"
         text idempotency_key UK "por casa"
         uuid import_batch_id FK
+        text mirror_key UK "linha do outro extrato casada com este"
+        uuid mirror_batch_id FK
         uuid installment_plan_id FK
         smallint installment_number "1 de 10, 2 de 10..."
         uuid created_by FK
@@ -232,10 +234,36 @@ Código em `api/internal/importer` (leitura do arquivo) e `api/internal/httpapi/
 - **Saldo inicial**: lançamento contra a conta de patrimônio (`equity`) volta como
   `type: "opening"`.
 
-Ainda não faz: casar a mesma transferência vista dos dois lados (o pagamento de fatura
-aparece no extrato da conta **e** na fatura) e importar OFX. Os saldos ficam certos de
-qualquer jeito; o que duplica é o total por categoria se a pessoa classificar os dois
-lados como gasto/entrada.
+### O mesmo dinheiro em dois extratos
+
+Pagar a fatura aparece no extrato da conta ("Pagamento de fatura", −R$ 1.014,10) **e** na
+fatura ("Pagamento recebido", +R$ 1.014,10). Se as duas linhas virassem lançamentos, a
+conta perderia o dinheiro duas vezes. Então a segunda linha que chega é **casada** com o
+lançamento da primeira, em vez de criar outro. Vale também pra Pix entre dois bancos seus,
+quando os dois tiverem extrato.
+
+- **Quem é candidato** (`MirrorCandidates`): lançamento importado de **outro** extrato, de
+  duas linhas, ainda sem espelho, até 3 dias de diferença, com o valor exatamente inverso.
+  E o outro lado dele tem que ser esta conta (a pessoa já disse que foi transferência) ou
+  "A classificar".
+- **A regra que escolhe** fica em `api/internal/mirror` (função pura, com teste): prefere
+  o que já é transferência, depois a data mais perto, e cada lançamento casa com uma linha
+  só. Quando o outro lado está "A classificar" é palpite, então só vale no sentido que faz
+  sentido com cartão no meio: o cartão é quem **recebe** (pagamento). Assim uma compra de
+  R$ 45,90 no cartão não casa com um Pix de R$ 45,90 recebido na conta.
+- **A pessoa confirma**: na prévia a linha vem com `mirror` e começa em "É o mesmo
+  dinheiro" (escolha `same`). Sem essa escolha, a linha é importada normal.
+- **Casar não cria nada**: se lá estava "A classificar", o outro lado vira esta conta (a
+  transferência que é de verdade). E a chave da linha fica em `transactions.mirror_key`
+  (com `mirror_batch_id`), pra importar de novo continuar pulando. `UNIQUE (household_id,
+  mirror_key)` impede a mesma linha de casar duas vezes.
+- **Uma transferência tem duas pontas, então no máximo dois extratos**: o que criou
+  (`idempotency_key`) e o espelho (`mirror_key`). Por isso uma coluna basta, sem tabela nova.
+- **Casado não troca de categoria**: os dois lados vieram de banco. O `PATCH` recusa com
+  `mirrored`, e a API devolve `mirror_account_id` pro front saber.
+
+Ainda não faz: importar OFX, e casar lançamento **manual** com linha de extrato
+(conciliação). Hoje só importado casa com importado.
 
 ## Decisões tomadas
 

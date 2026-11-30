@@ -110,6 +110,11 @@ Contas, categorias e caixinhas não usam emoji: o banco guarda uma **chave de í
 Só funciona com a API ligada (`KOVA_HOUSEHOLD_ID`): importar grava de verdade. Pra testar
 sem um extrato seu, use os arquivos inventados em `api/internal/importer/testdata/`.
 
+Quando uma linha já está no Kova por **outro** extrato (o pagamento de fatura aparece na
+conta e no cartão), a prévia mostra de onde ela é e já começa em "É o mesmo dinheiro":
+confirmar casa as duas, sem duplicar. Pra testar, importe `nubank-conta.csv` no Nubank e
+depois `nubank-cartao.csv` no cartão.
+
 ## Extrato: `/extrato`
 
 | Arquivo | O que é |
