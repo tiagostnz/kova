@@ -44,6 +44,11 @@ export type Transaction = {
    * só ele que dá pra trocar. Null = lançado à mão (não muda; corrige com estorno).
    */
   statement_account_id: string | null
+  /**
+   * Outra conta sua cujo extrato mostrou o mesmo dinheiro (ex.: pagamento de fatura,
+   * na conta e no cartão). Os dois lados vêm de banco: não tem categoria pra trocar.
+   */
+  mirror_account_id: string | null
 }
 
 // ---------------------------------------------------------------------------
@@ -61,6 +66,18 @@ export type ImportRow = {
   duplicate: boolean
   /** A conta usada da última vez com essa descrição. */
   suggested_account_id: string | null
+  /** Lançamento de outro extrato que parece ser o mesmo dinheiro (ex.: pagamento de fatura). */
+  mirror: ImportMirror | null
+}
+
+export type ImportMirror = {
+  transaction_id: string
+  occurred_on: string // AAAA-MM-DD
+  description: string
+  /** De qual extrato ele veio. */
+  statement_account_id: string
+  /** true: lá já é transferência pra esta conta. false: lá está "A classificar". */
+  already_transfer: boolean
 }
 
 export type ImportPreview = {
@@ -69,11 +86,15 @@ export type ImportPreview = {
   rows: ImportRow[]
   new: number
   duplicates: number
+  /** Das novas, quantas parecem já estar no Kova por outro extrato. */
+  mirrors: number
 }
 
 export type ImportResult = {
   batch_id: string | null
   imported: number
+  /** Casadas com um lançamento de outro extrato (não criaram nada novo). */
+  linked: number
   skipped_existing: number
   skipped_by_you: number
 }

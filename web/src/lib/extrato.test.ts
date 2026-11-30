@@ -22,6 +22,7 @@ const tx = (over: Partial<Transaction>): Transaction => ({
   to_savings: false,
   source: "import",
   statement_account_id: "nubank",
+  mirror_account_id: null,
   ...over,
 })
 
@@ -82,6 +83,11 @@ describe("counterpartOf", () => {
 
   it("lançado à mão não tem lado trocável", () => {
     expect(counterpartOf(tx({ source: "manual", statement_account_id: null }))).toBeNull()
+  })
+
+  it("casado com outro extrato também não: os dois lados são de banco", () => {
+    const t = tx({ type: "transfer", from_account_id: "nubank", to_account_id: "cartao", mirror_account_id: "cartao" })
+    expect(counterpartOf(t)).toBeNull()
   })
 })
 

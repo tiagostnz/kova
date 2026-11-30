@@ -58,11 +58,12 @@ export function groupByDay(transactions: Transaction[]): { day: string; items: T
 
 /**
  * O outro lado de um lançamento importado (a categoria, que dá pra trocar) e o
- * valor do ponto de vista da conta do extrato. Null pra lançamento que não é importado.
+ * valor do ponto de vista da conta do extrato. Null pra lançamento que não é importado
+ * e pro casado com outro extrato (os dois lados vieram de banco).
  */
 export function counterpartOf(t: Transaction): { accountId: string; statementCents: number } | null {
   const statement = t.statement_account_id
-  if (!statement || t.type === "other") return null
+  if (!statement || t.mirror_account_id || t.type === "other") return null
   if (t.from_account_id === statement) return { accountId: t.to_account_id, statementCents: -t.amount_cents }
   if (t.to_account_id === statement) return { accountId: t.from_account_id, statementCents: t.amount_cents }
   return null

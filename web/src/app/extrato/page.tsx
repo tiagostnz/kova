@@ -151,6 +151,7 @@ function ExtratoRow({
           <look.icon className="size-3.5" aria-hidden />
           {look.verb}
           {where && <> · {where}</>}
+          {t.mirror_account_id && <> · nos dois extratos</>}
         </p>
         {counterpart && t.statement_account_id && (
           <div className="mt-2">
