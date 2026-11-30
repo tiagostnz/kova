@@ -19,12 +19,14 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"financas/api/internal/importer"
 	"financas/api/internal/ledger"
+	"financas/api/internal/mirror"
 	"financas/api/internal/store"
 )
 
@@ -33,6 +35,11 @@ const (
 	maxImportBodyBytes = 6 << 20 // arquivo + escolhas (uma por linha)
 
 	choiceSkip = "skip"
+	// A linha é o mesmo dinheiro de um lançamento de outro extrato (ver
+	// internal/mirror): casa com ele em vez de criar outro. Só vale pra linha que
+	// veio com "mirror" na prévia, e só se a pessoa escolher: sem escolha, a linha
+	// vai pra "A classificar" como qualquer outra.
+	choiceSame = "same"
 )
 
 type importRowJSON struct {
@@ -42,6 +49,18 @@ type importRowJSON struct {
 	AmountCents        int64      `json:"amount_cents"` // do ponto de vista da conta importada
 	Duplicate          bool       `json:"duplicate"`    // já importado antes: vai ser pulado
 	SuggestedAccountID *uuid.UUID `json:"suggested_account_id"`
+	// Lançamento de outro extrato que parece ser o mesmo dinheiro (null = nenhum).
+	Mirror *mirrorJSON `json:"mirror"`
+}
+
+type mirrorJSON struct {
+	TransactionID      uuid.UUID `json:"transaction_id"`
+	OccurredOn         string    `json:"occurred_on"`
+	Description        string    `json:"description"`
+	StatementAccountID uuid.UUID `json:"statement_account_id"` // de qual extrato ele veio
+	// true: lá já está como transferência pra esta conta. false: lá está "A
+	// classificar", e casar transforma em transferência.
+	AlreadyTransfer bool `json:"already_transfer"`
 }
 
 type importPreviewJSON struct {
@@ -50,11 +69,13 @@ type importPreviewJSON struct {
 	Rows       []importRowJSON `json:"rows"`
 	New        int             `json:"new"`
 	Duplicates int             `json:"duplicates"`
+	Mirrors    int             `json:"mirrors"` // das novas, quantas parecem estar em outro extrato
 }
 
 type importResultJSON struct {
-	BatchID         *uuid.UUID `json:"batch_id"` // null quando nada novo entrou
+	BatchID         *uuid.UUID `json:"batch_id"` // null quando nada entrou nem casou
 	Imported        int        `json:"imported"`
+	Linked          int        `json:"linked"`           // casadas com lançamento de outro extrato
 	SkippedExisting int        `json:"skipped_existing"` // já estavam no Kova
 	SkippedByYou    int        `json:"skipped_by_you"`
 }
@@ -147,18 +168,16 @@ func (s *Server) previewImport(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	q := store.New(s.pool)
 
-	existing, err := q.ExistingIdempotencyKeys(ctx, store.ExistingIdempotencyKeysParams{
-		HouseholdID: in.householdID, Keys: in.keys,
-	})
+	isExisting, err := existingKeys(ctx, q, in)
 	if err != nil {
 		writeDBError(w, err)
 		return
 	}
-	isExisting := make(map[string]bool, len(existing))
-	for _, k := range existing {
-		isExisting[k] = true
+	mirrors, err := findMirrors(ctx, q, in, isExisting)
+	if err != nil {
+		writeDBError(w, err)
+		return
 	}
-
 	suggestions, err := s.suggestions(r, in)
 	if err != nil {
 		writeDBError(w, err)
@@ -177,6 +196,16 @@ func (s *Server) previewImport(w http.ResponseWriter, r *http.Request) {
 		if id, ok := suggestions[row.MatchKey]; ok {
 			item.SuggestedAccountID = &id
 		}
+		if m, ok := mirrors[i]; ok {
+			item.Mirror = &mirrorJSON{
+				TransactionID:      m.TransactionID,
+				OccurredOn:         m.OccurredOn.Format(dateLayout),
+				Description:        m.Description,
+				StatementAccountID: m.StatementAccountID,
+				AlreadyTransfer:    m.AlreadyTransfer,
+			}
+			out.Mirrors++
+		}
 		if item.Duplicate {
 			out.Duplicates++
 		} else {
@@ -185,6 +214,72 @@ func (s *Server) previewImport(w http.ResponseWriter, r *http.Request) {
 		out.Rows[i] = item
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// existingKeys diz quais linhas já estão no Kova (importadas ou casadas antes).
+func existingKeys(ctx context.Context, q *store.Queries, in *parsedImport) (map[string]bool, error) {
+	keys, err := q.ExistingIdempotencyKeys(ctx, store.ExistingIdempotencyKeysParams{
+		HouseholdID: in.householdID, Keys: in.keys,
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]bool, len(keys))
+	for _, k := range keys {
+		out[k] = true
+	}
+	return out, nil
+}
+
+// findMirrors acha, por índice da linha, o lançamento de outro extrato que é o
+// mesmo dinheiro (regra em internal/mirror). Linhas que já estão no Kova ficam de
+// fora. Prévia e confirmação chamam com o mesmo arquivo e chegam no mesmo resultado.
+func findMirrors(ctx context.Context, q *store.Queries, in *parsedImport, existing map[string]bool) (map[int]store.MirrorCandidatesRow, error) {
+	var index []int
+	var rows []mirror.Row
+	var first, last time.Time
+	for i, row := range in.rows {
+		if existing[in.keys[i]] {
+			continue
+		}
+		if len(rows) == 0 || row.OccurredOn.Before(first) {
+			first = row.OccurredOn
+		}
+		if len(rows) == 0 || row.OccurredOn.After(last) {
+			last = row.OccurredOn
+		}
+		index = append(index, i)
+		rows = append(rows, mirror.Row{OccurredOn: row.OccurredOn, AmountCents: row.AmountCents})
+	}
+	out := map[int]store.MirrorCandidatesRow{}
+	if len(rows) == 0 {
+		return out, nil
+	}
+
+	window := mirror.WindowDays * 24 * time.Hour
+	found, err := q.MirrorCandidates(ctx, store.MirrorCandidatesParams{
+		AccountID: in.account.ID, HouseholdID: in.householdID,
+		FromDate: first.Add(-window), ToDate: last.Add(window),
+	})
+	if err != nil {
+		return nil, err
+	}
+	candidates := make([]mirror.Candidate, len(found))
+	byID := make(map[uuid.UUID]store.MirrorCandidatesRow, len(found))
+	for j, c := range found {
+		candidates[j] = mirror.Candidate{
+			TransactionID:   c.TransactionID,
+			OccurredOn:      c.OccurredOn,
+			AmountCents:     c.AmountCents,
+			AlreadyTransfer: c.AlreadyTransfer,
+			StatementKind:   ledger.Kind(c.StatementAccountKind),
+		}
+		byID[c.TransactionID] = c
+	}
+	for k, c := range mirror.Match(in.account.Kind, rows, candidates) {
+		out[index[k]] = byID[c.TransactionID]
+	}
+	return out, nil
 }
 
 // suggestions devolve, por descrição achatada, a conta que a pessoa usou da última vez.
@@ -216,8 +311,8 @@ func (s *Server) confirmImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Escolhas: {"<chave da linha>": "<id da conta>" | "skip"}. Linha sem escolha
-	// vai pra "A classificar" (de saída ou de entrada, conforme o sinal).
+	// Escolhas: {"<chave da linha>": "<id da conta>" | "skip" | "same"}. Linha sem
+	// escolha vai pra "A classificar" (de saída ou de entrada, conforme o sinal).
 	choices := map[string]string{}
 	if raw := r.FormValue("choices"); raw != "" {
 		if err := json.Unmarshal([]byte(raw), &choices); err != nil {
@@ -239,7 +334,7 @@ func (s *Server) confirmImport(w http.ResponseWriter, r *http.Request) {
 	// "patrimônio" nem a própria conta importada.
 	chosen := map[uuid.UUID]bool{}
 	for _, c := range choices {
-		if c == choiceSkip {
+		if c == choiceSkip || c == choiceSame {
 			continue
 		}
 		id, err := uuid.Parse(c)
@@ -271,6 +366,26 @@ func (s *Server) confirmImport(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// Mesma conta que a prévia fez, agora dentro da transação.
+	existing, err := existingKeys(ctx, q, in)
+	if err != nil {
+		writeDBError(w, err)
+		return
+	}
+	mirrors, err := findMirrors(ctx, q, in, existing)
+	if err != nil {
+		writeDBError(w, err)
+		return
+	}
+	for i, key := range in.keys {
+		if _, ok := mirrors[i]; choices[key] == choiceSame && !ok && !existing[key] {
+			// Entre a prévia e a confirmação o outro lado sumiu ou já foi casado.
+			writeError(w, http.StatusConflict, "mirror_changed",
+				"o lançamento do outro extrato mudou desde a prévia; veja a prévia de novo")
+			return
+		}
+	}
+
 	batchID, err := q.CreateImportBatch(ctx, store.CreateImportBatchParams{
 		HouseholdID: in.householdID, AccountID: in.account.ID, Layout: string(in.layout),
 	})
@@ -283,10 +398,20 @@ func (s *Server) confirmImport(w http.ResponseWriter, r *http.Request) {
 	res := importResultJSON{}
 	for i, row := range in.rows {
 		key := in.keys[i]
+		if existing[key] {
+			res.SkippedExisting++
+			continue
+		}
 		var counterpart uuid.UUID
 		switch c := choices[key]; c {
 		case choiceSkip:
 			res.SkippedByYou++
+			continue
+		case choiceSame:
+			if !linkMirror(ctx, w, q, in, mirrors[i], key, batchID) {
+				return
+			}
+			res.Linked++
 			continue
 		case "":
 			out := row.AmountCents < 0
@@ -337,12 +462,13 @@ func (s *Server) confirmImport(w http.ResponseWriter, r *http.Request) {
 		res.Imported++
 	}
 
-	if res.Imported == 0 {
+	if res.Imported+res.Linked == 0 {
 		// Nada novo: não deixa lote vazio pra trás.
 		writeJSON(w, http.StatusOK, res)
 		return
 	}
-	if err := q.SetImportBatchRowCount(ctx, store.SetImportBatchRowCountParams{RowCount: int32(res.Imported), ID: batchID}); err != nil {
+	rowCount := int32(res.Imported + res.Linked)
+	if err := q.SetImportBatchRowCount(ctx, store.SetImportBatchRowCountParams{RowCount: rowCount, ID: batchID}); err != nil {
 		writeDBError(w, err)
 		return
 	}
@@ -353,6 +479,46 @@ func (s *Server) confirmImport(w http.ResponseWriter, r *http.Request) {
 	}
 	res.BatchID = &batchID
 	writeJSON(w, http.StatusCreated, res)
+}
+
+// linkMirror casa a linha com o lançamento do outro extrato, sem criar nada:
+//   - se lá estava "A classificar", o outro lado passa a ser esta conta (vira a
+//     transferência que é de verdade);
+//   - a chave desta linha fica guardada no lançamento (mirror_key), pra importar
+//     de novo continuar pulando.
+//
+// Escreve o erro e devolve false se não deu.
+func linkMirror(ctx context.Context, w http.ResponseWriter, q *store.Queries, in *parsedImport,
+	m store.MirrorCandidatesRow, key string, batchID uuid.UUID) bool {
+	n, err := q.SetMirror(ctx, store.SetMirrorParams{
+		MirrorKey: &key, MirrorBatchID: &batchID, ID: m.TransactionID, HouseholdID: in.householdID,
+	})
+	if err != nil {
+		writeDBError(w, err)
+		return false
+	}
+	if n != 1 { // outra importação casou primeiro
+		writeError(w, http.StatusConflict, "mirror_changed",
+			"o lançamento do outro extrato mudou desde a prévia; veja a prévia de novo")
+		return false
+	}
+	if m.AlreadyTransfer {
+		return true
+	}
+	n, err = q.SetCounterpartAccount(ctx, store.SetCounterpartAccountParams{
+		NewAccountID: in.account.ID, TransactionID: m.TransactionID, HouseholdID: in.householdID,
+		StatementAccountID: m.StatementAccountID,
+	})
+	if err != nil {
+		writeDBError(w, err)
+		return false
+	}
+	if n != 1 {
+		writeError(w, http.StatusConflict, "mirror_changed",
+			"o lançamento do outro extrato mudou desde a prévia; veja a prévia de novo")
+		return false
+	}
+	return true
 }
 
 func ensureUnclassified(ctx context.Context, q *store.Queries, householdID uuid.UUID, out bool) (uuid.UUID, error) {
