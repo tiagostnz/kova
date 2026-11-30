@@ -224,3 +224,61 @@ func (q *Queries) ListRecentPostings(ctx context.Context, arg ListRecentPostings
 	}
 	return items, nil
 }
+
+const lockTransactionForRecategorize = `-- name: LockTransactionForRecategorize :one
+SELECT t.source, b.account_id AS statement_account_id
+FROM transactions t
+LEFT JOIN import_batches b ON b.id = t.import_batch_id
+WHERE t.id = $1
+  AND t.household_id = $2
+FOR UPDATE OF t
+`
+
+type LockTransactionForRecategorizeParams struct {
+	ID          uuid.UUID `json:"id"`
+	HouseholdID uuid.UUID `json:"household_id"`
+}
+
+type LockTransactionForRecategorizeRow struct {
+	Source             string     `json:"source"`
+	StatementAccountID *uuid.UUID `json:"statement_account_id"`
+}
+
+// Trava o lançamento pra trocar a categoria e diz se ele veio de importação
+// (statement_account_id = conta do extrato; null = lançado à mão).
+func (q *Queries) LockTransactionForRecategorize(ctx context.Context, arg LockTransactionForRecategorizeParams) (LockTransactionForRecategorizeRow, error) {
+	row := q.db.QueryRow(ctx, lockTransactionForRecategorize, arg.ID, arg.HouseholdID)
+	var i LockTransactionForRecategorizeRow
+	err := row.Scan(&i.Source, &i.StatementAccountID)
+	return i, err
+}
+
+const setCounterpartAccount = `-- name: SetCounterpartAccount :execrows
+UPDATE postings
+SET account_id = $1
+WHERE transaction_id = $2
+  AND household_id = $3
+  AND account_id <> $4
+`
+
+type SetCounterpartAccountParams struct {
+	NewAccountID       uuid.UUID `json:"new_account_id"`
+	TransactionID      uuid.UUID `json:"transaction_id"`
+	HouseholdID        uuid.UUID `json:"household_id"`
+	StatementAccountID uuid.UUID `json:"statement_account_id"`
+}
+
+// Troca o outro lado do lançamento (a categoria): a linha que NÃO é da conta do
+// extrato. O valor não muda, então o lançamento continua fechando em zero.
+func (q *Queries) SetCounterpartAccount(ctx context.Context, arg SetCounterpartAccountParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setCounterpartAccount,
+		arg.NewAccountID,
+		arg.TransactionID,
+		arg.HouseholdID,
+		arg.StatementAccountID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}

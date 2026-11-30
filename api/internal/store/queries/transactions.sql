@@ -57,3 +57,22 @@ JOIN postings p ON p.transaction_id = t.id
 JOIN accounts a ON a.id = p.account_id
 LEFT JOIN import_batches b ON b.id = t.import_batch_id
 ORDER BY t.occurred_on DESC, t.id DESC, p.amount_cents DESC;
+
+-- Trava o lançamento pra trocar a categoria e diz se ele veio de importação
+-- (statement_account_id = conta do extrato; null = lançado à mão).
+-- name: LockTransactionForRecategorize :one
+SELECT t.source, b.account_id AS statement_account_id
+FROM transactions t
+LEFT JOIN import_batches b ON b.id = t.import_batch_id
+WHERE t.id = @id
+  AND t.household_id = @household_id
+FOR UPDATE OF t;
+
+-- Troca o outro lado do lançamento (a categoria): a linha que NÃO é da conta do
+-- extrato. O valor não muda, então o lançamento continua fechando em zero.
+-- name: SetCounterpartAccount :execrows
+UPDATE postings
+SET account_id = @new_account_id
+WHERE transaction_id = @transaction_id
+  AND household_id = @household_id
+  AND account_id <> @statement_account_id;

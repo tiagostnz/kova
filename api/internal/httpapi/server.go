@@ -39,6 +39,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /households/{household}/transactions", s.createTransaction)
 	mux.HandleFunc("GET /households/{household}/transactions", s.listTransactions)
 	mux.HandleFunc("GET /households/{household}/transactions/recent", s.listRecentTransactions)
+	mux.HandleFunc("PATCH /households/{household}/transactions/{transaction}", s.recategorizeTransaction)
 	mux.HandleFunc("POST /households/{household}/imports/preview", s.previewImport)
 	mux.HandleFunc("POST /households/{household}/imports", s.confirmImport)
 	return logRequests(recoverPanics(mux))
