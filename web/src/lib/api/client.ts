@@ -20,14 +20,24 @@ export class ApiError extends Error {
   }
 }
 
-export async function apiGet<T>(path: string): Promise<T> {
+export function apiGet<T>(path: string): Promise<T> {
+  return request<T>(path, { method: "GET" })
+}
+
+/** POST multipart (upload de arquivo). O fetch monta o Content-Type com o boundary. */
+export function apiPostForm<T>(path: string, form: FormData): Promise<T> {
+  return request<T>(path, { method: "POST", body: form }, 15000)
+}
+
+async function request<T>(path: string, init: RequestInit, timeoutMs = 5000): Promise<T> {
   let res: Response
   try {
     res = await fetch(baseURL + path, {
+      ...init,
       // Dinheiro muda a toda hora: nunca servir resposta guardada.
       cache: "no-store",
-      // API travada não pode travar a tela: em 5s cai na tela de erro.
-      signal: AbortSignal.timeout(5000),
+      // API travada não pode travar a tela: no tempo limite cai na tela de erro.
+      signal: AbortSignal.timeout(timeoutMs),
     })
   } catch (cause) {
     throw new ApiError(0, "unreachable", `API fora do ar em ${baseURL}`, { cause })

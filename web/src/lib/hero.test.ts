@@ -12,6 +12,7 @@ const account = (over: Partial<Account>): Account => ({
   icon: null,
   goal_cents: null,
   balance_cents: 0,
+  system_key: null,
   ...over,
 })
 

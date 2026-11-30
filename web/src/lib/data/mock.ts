@@ -16,6 +16,7 @@ const acc = (id: string, icon: AccountIconKey, over: Partial<Account>): Account 
   icon,
   goal_cents: null,
   balance_cents: 0,
+  system_key: null,
   ...over,
 })
 

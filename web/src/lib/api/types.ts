@@ -18,10 +18,15 @@ export type Account = {
   icon: string | null
   goal_cents: number | null
   balance_cents: number
+  /** Conta criada pelo sistema ("unclassified_expense" = A classificar). Null nas da pessoa. */
+  system_key: "unclassified_expense" | "unclassified_income" | null
 }
 
-/** "other" = lançamento com mais de 2 linhas (ex.: importação com taxa). */
-export type TransactionType = "income" | "expense" | "transfer" | "other"
+/**
+ * "refund" = estorno (o dinheiro volta de uma categoria de gasto; vem de importação).
+ * "other" = lançamento que não cabe nos outros (ex.: saldo inicial, mais de 2 linhas).
+ */
+export type TransactionType = "income" | "expense" | "transfer" | "refund" | "other"
 
 export type Transaction = {
   id: string
@@ -33,4 +38,36 @@ export type Transaction = {
   to_account_id: string
   to_savings: boolean // true = "guardei"
   source: "manual" | "import" | "pluggy" | "demo"
+}
+
+// ---------------------------------------------------------------------------
+// Importação de extrato (api/internal/httpapi/imports.go)
+// ---------------------------------------------------------------------------
+
+export type ImportRow = {
+  /** Identifica a linha em qualquer exportação futura; é a chave das escolhas. */
+  key: string
+  occurred_on: string // AAAA-MM-DD
+  description: string
+  /** Do ponto de vista da conta importada: negativo = saiu dela. */
+  amount_cents: number
+  /** Já está no Kova: vai ser pulada. */
+  duplicate: boolean
+  /** A conta usada da última vez com essa descrição. */
+  suggested_account_id: string | null
+}
+
+export type ImportPreview = {
+  layout: "nubank_conta" | "nubank_cartao"
+  account_id: string
+  rows: ImportRow[]
+  new: number
+  duplicates: number
+}
+
+export type ImportResult = {
+  batch_id: string | null
+  imported: number
+  skipped_existing: number
+  skipped_by_you: number
 }

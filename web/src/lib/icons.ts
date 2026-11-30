@@ -20,6 +20,7 @@ import {
   Gift,
   GraduationCap,
   Headphones,
+  Inbox,
   HeartPulse,
   House,
   Landmark,
@@ -67,6 +68,8 @@ export const accountIcons = {
   gym: { icon: Dumbbell, label: "Academia" },
   clothes: { icon: Shirt, label: "Roupas" },
   phone: { icon: Smartphone, label: "Celular" },
+  // Criada pelo sistema na importação ("A classificar")
+  inbox: { icon: Inbox, label: "A classificar" },
 } satisfies Record<string, { icon: LucideIcon; label: string }>
 
 export type AccountIconKey = keyof typeof accountIcons
