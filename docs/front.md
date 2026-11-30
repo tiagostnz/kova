@@ -110,6 +110,18 @@ Contas, categorias e caixinhas não usam emoji: o banco guarda uma **chave de í
 Só funciona com a API ligada (`KOVA_HOUSEHOLD_ID`): importar grava de verdade. Pra testar
 sem um extrato seu, use os arquivos inventados em `api/internal/importer/testdata/`.
 
+## Extrato: `/extrato`
+
+| Arquivo | O que é |
+|---|---|
+| `app/extrato/page.tsx` | Mês, totais de entrou e saiu, lista por dia, aviso do que falta classificar |
+| `components/extrato/recategorize-control.tsx` | Trocar a categoria de um importado direto na linha |
+| `lib/extrato.ts` | Regras sem tela: navegar meses, somar, agrupar por dia, achar "A classificar" (com teste) |
+| `lib/transaction-look.ts` | "Entrou / Saiu / Voltou / Saldo inicial": o mesmo jeito de mostrar na tela inicial e no Extrato |
+
+URLs: `/extrato?mes=2026-10` abre outro mês; `/extrato?filtro=classificar` mostra só o que
+falta classificar. Sem a API ligada, o Extrato mostra os dados falsos e não deixa reclassificar.
+
 ## Ver cada estado sem quebrar nada
 
 Só em desenvolvimento, a URL força um estado da tela inicial:

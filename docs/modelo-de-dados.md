@@ -224,6 +224,13 @@ Código em `api/internal/importer` (leitura do arquivo) e `api/internal/httpapi/
   gravada (o Pix do Nubank traz isso). CNPJ fica: é de empresa, não de pessoa.
 - **Importado é espelho do banco** (decidido em [pluggy.md](pluggy.md)): quando a fonte
   corrigir uma linha, o Kova acompanha. Lançamento manual continua imutável.
+- **Reclassificar**: `PATCH /households/{id}/transactions/{tx}` troca só o outro lado de um
+  importado (a linha que não é da conta do extrato, achada por `import_batches.account_id`).
+  O valor não muda, então o lançamento continua fechando em zero. Lançamento manual é
+  recusado (`not_imported`): se corrige com estorno. Ao reclassificar, a próxima importação
+  já sugere a categoria nova, porque a sugestão olha o lançamento mais recente.
+- **Saldo inicial**: lançamento contra a conta de patrimônio (`equity`) volta como
+  `type: "opening"`.
 
 Ainda não faz: casar a mesma transferência vista dos dois lados (o pagamento de fatura
 aparece no extrato da conta **e** na fatura) e importar OFX. Os saldos ficam certos de
