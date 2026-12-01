@@ -23,6 +23,8 @@ const items: Item[] = [
  */
 export function AppNav() {
   const pathname = usePathname()
+  // Antes de entrar não tem pra onde navegar.
+  if (pathname.startsWith("/entrar")) return null
 
   return (
     <nav

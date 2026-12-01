@@ -1,7 +1,10 @@
 import type { Metadata, Viewport } from "next"
 import { Inter, Unbounded } from "next/font/google"
 
+import { Suspense } from "react"
+
 import { AppNav } from "@/components/app-shell/app-nav"
+import { SpaceSwitcher } from "@/components/app-shell/space-switcher"
 import { Logo } from "@/components/brand/logo"
 import "./globals.css"
 
@@ -30,15 +33,21 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="pt-BR" className={`${inter.variable} ${unbounded.variable} h-full`}>
       <body className="min-h-full">
-        <AppNav />
+        {/* Lê a URL (rota ativa): em rota com parâmetro (/convite/...) ela só existe na hora do acesso. */}
+        <Suspense fallback={null}>
+          <AppNav />
+        </Suspense>
         {/*
          * Celular: espaço embaixo pra barra de navegação (+ área segura do iPhone).
          * Desktop: espaço à esquerda pro trilho lateral.
          */}
         <main className="mx-auto w-full max-w-md px-5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[calc(6.5rem+env(safe-area-inset-bottom))] md:max-w-2xl md:pb-12 md:pl-28">
-          {/* Logo no topo de todas as telas; cada página continua logo abaixo dela. */}
-          <header className="mb-2">
+          {/* Logo no topo de todas as telas, com o espaço aberto (Meu / Casa) ao lado. */}
+          <header className="mb-2 flex items-center justify-between gap-3">
             <Logo />
+            <Suspense fallback={null}>
+              <SpaceSwitcher />
+            </Suspense>
           </header>
           {children}
         </main>
