@@ -11,7 +11,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 
 	"financas/api/internal/ledger"
 	"financas/api/internal/store"
@@ -22,79 +21,6 @@ const dateLayout = "2006-01-02"
 // Ícone é uma chave ("food", "plane"), não emoji. Quais chaves existem é decisão
 // do front (web/src/lib/icons.ts); a API só garante o formato, igual ao CHECK do banco.
 var iconKey = regexp.MustCompile(`^[a-z0-9-]{1,32}$`)
-
-// ---------------------------------------------------------------------------
-// Casas
-// ---------------------------------------------------------------------------
-
-type householdJSON struct {
-	ID     uuid.UUID `json:"id"`
-	Name   string    `json:"name"`
-	PayDay *int16    `json:"pay_day"`
-}
-
-func (s *Server) createHousehold(w http.ResponseWriter, r *http.Request) {
-	var in struct {
-		Name   string `json:"name"`
-		PayDay *int16 `json:"pay_day"`
-	}
-	if !readJSON(w, r, &in) {
-		return
-	}
-	name := strings.TrimSpace(in.Name)
-	if msg := validateName(name); msg != "" {
-		writeError(w, http.StatusUnprocessableEntity, "validation", msg)
-		return
-	}
-	if in.PayDay != nil && (*in.PayDay < 1 || *in.PayDay > 31) {
-		writeError(w, http.StatusUnprocessableEntity, "validation", "o dia do pagamento vai de 1 a 31")
-		return
-	}
-
-	h, err := store.New(s.pool).CreateHousehold(r.Context(), store.CreateHouseholdParams{Name: name, PayDay: in.PayDay})
-	if err != nil {
-		writeDBError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusCreated, householdJSON{ID: h.ID, Name: h.Name, PayDay: h.PayDay})
-}
-
-func (s *Server) getHousehold(w http.ResponseWriter, r *http.Request) {
-	id, err := uuid.Parse(r.PathValue("household"))
-	if err != nil {
-		writeError(w, http.StatusNotFound, "not_found", "casa não encontrada")
-		return
-	}
-	h, err := store.New(s.pool).GetHousehold(r.Context(), id)
-	if errors.Is(err, pgx.ErrNoRows) {
-		writeError(w, http.StatusNotFound, "not_found", "casa não encontrada")
-		return
-	}
-	if err != nil {
-		writeDBError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, householdJSON{ID: h.ID, Name: h.Name, PayDay: h.PayDay})
-}
-
-// householdFromPath lê o id da casa na URL e confere que ela existe.
-func (s *Server) householdFromPath(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
-	id, err := uuid.Parse(r.PathValue("household"))
-	if err != nil {
-		writeError(w, http.StatusNotFound, "not_found", "casa não encontrada")
-		return uuid.Nil, false
-	}
-	exists, err := store.New(s.pool).HouseholdExists(r.Context(), id)
-	if err != nil {
-		writeDBError(w, err)
-		return uuid.Nil, false
-	}
-	if !exists {
-		writeError(w, http.StatusNotFound, "not_found", "casa não encontrada")
-		return uuid.Nil, false
-	}
-	return id, true
-}
 
 // ---------------------------------------------------------------------------
 // Contas

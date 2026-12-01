@@ -1,7 +1,7 @@
 // Package httpapi expõe o ledger por HTTP/JSON.
 //
-// Ainda não tem login (entra no passo 7): por enquanto a casa vem na URL e a
-// API só escuta em localhost.
+// Quem chama é o servidor do Next, com um token curto que diz quem está logado
+// (auth.go). Cada espaço só abre pra quem é membro dele.
 package httpapi
 
 import (
@@ -13,13 +13,14 @@ import (
 )
 
 type Server struct {
-	pool *pgxpool.Pool
-	loc  *time.Location   // fuso de "hoje": America/Sao_Paulo
-	now  func() time.Time // trocável nos testes
+	pool   *pgxpool.Pool
+	secret []byte           // KOVA_API_SECRET: confere o token que o Next assina
+	loc    *time.Location   // fuso de "hoje": America/Sao_Paulo
+	now    func() time.Time // trocável nos testes
 }
 
-func New(pool *pgxpool.Pool, loc *time.Location) *Server {
-	return &Server{pool: pool, loc: loc, now: time.Now}
+func New(pool *pgxpool.Pool, loc *time.Location, secret []byte) *Server {
+	return &Server{pool: pool, loc: loc, secret: secret, now: time.Now}
 }
 
 // today é a data de hoje no fuso do Brasil. Não dá pra usar o CURRENT_DATE do
@@ -32,8 +33,14 @@ func (s *Server) today() time.Time {
 func (s *Server) Routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", s.health)
+	mux.HandleFunc("POST /me", s.registerMe)
+	mux.HandleFunc("GET /me", s.getMe)
 	mux.HandleFunc("POST /households", s.createHousehold)
 	mux.HandleFunc("GET /households/{household}", s.getHousehold)
+	mux.HandleFunc("GET /households/{household}/members", s.listMembers)
+	mux.HandleFunc("POST /households/{household}/invites", s.createInvite)
+	mux.HandleFunc("POST /invites/preview", s.previewInvite)
+	mux.HandleFunc("POST /invites/accept", s.acceptInvite)
 	mux.HandleFunc("POST /households/{household}/accounts", s.createAccount)
 	mux.HandleFunc("GET /households/{household}/accounts", s.listAccounts)
 	mux.HandleFunc("POST /households/{household}/transactions", s.createTransaction)
@@ -46,7 +53,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /households/{household}/installments/upcoming", s.listUpcomingInstallments)
 	mux.HandleFunc("POST /households/{household}/imports/preview", s.previewImport)
 	mux.HandleFunc("POST /households/{household}/imports", s.confirmImport)
-	return logRequests(recoverPanics(mux))
+	return logRequests(recoverPanics(s.authenticate(mux)))
 }
 
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {
