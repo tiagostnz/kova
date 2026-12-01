@@ -5,6 +5,7 @@ import { Money } from "@/components/money"
 import type { Account, Transaction } from "@/lib/api/types"
 import { relativeDayLabel } from "@/lib/dates"
 import { listed } from "@/lib/extrato"
+import { installmentLabel } from "@/lib/installments"
 import { describe } from "@/lib/transaction-look"
 import { cn } from "@/lib/utils"
 
@@ -35,6 +36,7 @@ export function RecentList({
       <ul className="divide-y divide-hairline rounded-xl ink-border border-border bg-card text-card-foreground">
         {items.slice(0, 6).map((t) => {
           const { look, category, title, where, cents } = describe(t, byId)
+          const parcel = installmentLabel(t)
 
           return (
             <li key={t.id} className={cn("flex items-center gap-3 px-3.5 py-3", t.reversed && "opacity-60")}>
@@ -45,6 +47,7 @@ export function RecentList({
                   <look.icon className="size-3.5" aria-hidden />
                   {look.verb}
                   {where && <> · {where}</>}
+                  {parcel && <> · {parcel}</>}
                   {t.reversed && <> · desfeito</>} · {relativeDayLabel(t.occurred_on, today)}
                 </p>
               </div>

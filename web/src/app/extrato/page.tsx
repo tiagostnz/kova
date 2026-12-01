@@ -13,6 +13,7 @@ import {
   canUndo,
   counterpartOf,
   groupByDay,
+  isPlanned,
   isUnclassified,
   listed,
   monthLabel,
@@ -20,6 +21,7 @@ import {
   monthTotals,
   shiftMonth,
 } from "@/lib/extrato"
+import { installmentLabel } from "@/lib/installments"
 import { describe } from "@/lib/transaction-look"
 import { cn } from "@/lib/utils"
 
@@ -35,7 +37,7 @@ export default async function ExtratoPage(props: PageProps<"/extrato">) {
   const unclassified = data.transactions.filter((t) => isUnclassified(t, byId))
   const onlyUnclassified = filtro === FILTER_UNCLASSIFIED && unclassified.length > 0
   const shown = onlyUnclassified ? unclassified : listed(data.transactions)
-  const totals = monthTotals(data.transactions)
+  const totals = monthTotals(data.transactions, data.today)
 
   const href = (month: string, filter?: string) => {
     const q = new URLSearchParams()
@@ -86,6 +88,11 @@ export default async function ExtratoPage(props: PageProps<"/extrato">) {
           </dd>
         </div>
       </dl>
+      {totals.plannedCents > 0 && (
+        <p className="-mt-3 text-xs text-muted-foreground">
+          Mais <Money cents={totals.plannedCents} /> em parcelas previstas, que ainda não caíram no cartão.
+        </p>
+      )}
 
       {data.mode === "api" && unclassified.length > 0 && (
         <Link
@@ -126,7 +133,14 @@ export default async function ExtratoPage(props: PageProps<"/extrato">) {
             </h2>
             <ul className="divide-y divide-hairline rounded-xl ink-border border-border bg-card text-card-foreground">
               {group.items.map((t) => (
-                <ExtratoRow key={t.id} t={t} byId={byId} accounts={data.accounts} editable={data.mode === "api"} />
+                <ExtratoRow
+                  key={t.id}
+                  t={t}
+                  byId={byId}
+                  accounts={data.accounts}
+                  editable={data.mode === "api"}
+                  today={data.today}
+                />
               ))}
             </ul>
           </section>
@@ -141,18 +155,23 @@ function ExtratoRow({
   byId,
   accounts,
   editable,
+  today,
 }: {
   t: Transaction
   byId: Map<string, Account>
   accounts: Account[]
   editable: boolean
+  today: string
 }) {
   const { look, category, title, where, cents } = describe(t, byId)
   const counterpart = editable ? counterpartOf(t) : null
+  const parcel = installmentLabel(t)
+  const planned = isPlanned(t, today)
 
   return (
     // Desfeito continua na lista (histórico), riscado e apagado; não entra nos totais.
-    <li className={cn("flex items-start gap-3 px-3.5 py-3", t.reversed && "opacity-60")}>
+    // Parcela prevista aparece mais clara: ainda não aconteceu.
+    <li className={cn("flex items-start gap-3 px-3.5 py-3", (t.reversed || planned) && "opacity-60")}>
       <AccountIcon name={category?.icon} />
       <div className="min-w-0 flex-1">
         <div className="flex items-start justify-between gap-3">
@@ -167,12 +186,14 @@ function ExtratoRow({
           <look.icon className="size-3.5" aria-hidden />
           {look.verb}
           {where && <> · {where}</>}
-          {t.mirror_account_id && <> · nos dois extratos</>}
+          {parcel && <> · {parcel}</>}
+          {planned && <> · prevista</>}
+          {t.mirror_account_id && (parcel ? <> · conferida na fatura</> : <> · nos dois extratos</>)}
           {t.reversed && <> · desfeito</>}
         </p>
         {editable && canUndo(t) && (
           <div className="mt-1.5">
-            <UndoControl transactionId={t.id} description={t.description} />
+            <UndoControl transactionId={t.id} planId={t.installment_plan_id} description={t.description} />
           </div>
         )}
         {counterpart && t.statement_account_id && (

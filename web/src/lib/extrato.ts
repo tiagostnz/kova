@@ -1,5 +1,6 @@
 // Regras do Extrato que não dependem de tela: navegar entre meses, somar o mês,
-// agrupar por dia e achar o que ainda está "A classificar". Funções puras, testadas.
+// agrupar por dia, achar o que ainda está "A classificar" e separar o que é parcela
+// prevista. Funções puras, testadas.
 
 import type { Account, Transaction } from "@/lib/api/types"
 
@@ -29,21 +30,32 @@ export function monthLabel(month: string): string {
   return monthFormat.format(new Date(Date.UTC(y, m - 1, 1)))
 }
 
+/** Parcela com data depois de hoje: ainda não caiu no cartão. */
+export function isPlanned(t: Transaction, today: string): boolean {
+  return t.occurred_on > today // AAAA-MM-DD compara como texto
+}
+
 /**
  * Quanto entrou e saiu no mês. Transferência entre contas suas (e guardar na
  * caixinha) não é nem entrada nem saída: o dinheiro continua seu.
  * Estorno diminui o que saiu. Lançamento desfeito não conta (nem o estorno dele).
+ * Parcela prevista também não: fica à parte, em plannedCents.
  */
-export function monthTotals(transactions: Transaction[]) {
+export function monthTotals(transactions: Transaction[], today: string) {
   let inCents = 0
   let outCents = 0
+  let plannedCents = 0
   for (const t of transactions) {
     if (t.reversed) continue
+    if (isPlanned(t, today)) {
+      if (t.type === "expense") plannedCents += t.amount_cents
+      continue
+    }
     if (t.type === "income") inCents += t.amount_cents
     else if (t.type === "expense") outCents += t.amount_cents
     else if (t.type === "refund") outCents -= t.amount_cents
   }
-  return { inCents, outCents }
+  return { inCents, outCents, plannedCents }
 }
 
 /** Agrupa por dia, do mais recente pro mais antigo (a API já manda nessa ordem). */
@@ -84,7 +96,12 @@ export function listed(transactions: Transaction[]): Transaction[] {
   return transactions.filter((t) => t.type !== "reversal")
 }
 
-/** Lançamento à mão que ainda pode ser desfeito (importado veio do banco; reclassifica). */
+/**
+ * Lançamento à mão que ainda pode ser desfeito (importado veio do banco; reclassifica).
+ * Parcela desfaz a compra toda, e só enquanto a fatura não mostrou a parcela.
+ */
 export function canUndo(t: Transaction): boolean {
-  return t.source === "manual" && !t.reversed && t.reverses_id === null && t.type !== "reversal"
+  return (
+    t.source === "manual" && !t.reversed && t.reverses_id === null && t.type !== "reversal" && t.mirror_account_id === null
+  )
 }

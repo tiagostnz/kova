@@ -40,11 +40,12 @@ export function addDays(iso: string, days: number): string {
 
 const shortDate = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "short", timeZone: "UTC" })
 
-/** "Hoje", "Ontem" ou "21 de nov." */
+/** "Hoje", "Ontem", "Amanhã" (parcela prevista) ou "21 de nov." */
 export function relativeDayLabel(iso: string, today: string): string {
   const diff = daysBetween(iso, today)
   if (diff === 0) return "Hoje"
   if (diff === 1) return "Ontem"
+  if (diff === -1) return "Amanhã"
   const { y, m, d } = parseISO(iso)
   return shortDate.format(new Date(Date.UTC(y, m - 1, d)))
 }

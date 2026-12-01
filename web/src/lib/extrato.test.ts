@@ -5,6 +5,7 @@ import {
   canUndo,
   counterpartOf,
   groupByDay,
+  isPlanned,
   isUnclassified,
   listed,
   monthLabel,
@@ -27,6 +28,9 @@ const tx = (over: Partial<Transaction>): Transaction => ({
   mirror_account_id: null,
   reverses_id: null,
   reversed: false,
+  installment_plan_id: null,
+  installment_number: null,
+  installment_count: null,
   ...over,
 })
 
@@ -56,8 +60,8 @@ describe("monthTotals", () => {
       tx({ type: "expense", amount_cents: 1250 }),
       tx({ type: "refund", amount_cents: 1250 }),
       tx({ type: "transfer", amount_cents: 101410 }),
-    ])
-    expect(totals).toEqual({ inCents: 250000, outCents: 3290 })
+    ], "2026-11-30")
+    expect(totals).toEqual({ inCents: 250000, outCents: 3290, plannedCents: 0 })
   })
 
   it("lançamento desfeito e o estorno dele não contam", () => {
@@ -65,8 +69,22 @@ describe("monthTotals", () => {
       tx({ type: "expense", amount_cents: 50000, source: "manual", reversed: true }),
       tx({ type: "reversal", amount_cents: 50000, source: "manual", reverses_id: "x" }),
       tx({ type: "expense", amount_cents: 5000, source: "manual" }),
-    ])
-    expect(totals).toEqual({ inCents: 0, outCents: 5000 })
+    ], "2026-11-30")
+    expect(totals).toEqual({ inCents: 0, outCents: 5000, plannedCents: 0 })
+  })
+
+  it("parcela prevista fica à parte", () => {
+    const parcela = { source: "manual" as const, installment_plan_id: "p", installment_count: 3 }
+    const totals = monthTotals(
+      [
+        tx({ ...parcela, installment_number: 1, occurred_on: "2026-11-03", amount_cents: 15000 }),
+        tx({ ...parcela, installment_number: 2, occurred_on: "2026-11-28", amount_cents: 15000 }),
+      ],
+      "2026-11-20",
+    )
+    expect(totals).toEqual({ inCents: 0, outCents: 15000, plannedCents: 15000 })
+    expect(isPlanned(tx({ occurred_on: "2026-11-21" }), "2026-11-20")).toBe(true)
+    expect(isPlanned(tx({ occurred_on: "2026-11-20" }), "2026-11-20")).toBe(false)
   })
 })
 
@@ -140,5 +158,11 @@ describe("desfazer", () => {
     expect(canUndo(tx({ ...manual, reversed: true }))).toBe(false)
     expect(canUndo(tx({ ...manual, type: "reversal", reverses_id: "a" }))).toBe(false)
     expect(canUndo(tx({ source: "import" }))).toBe(false)
+  })
+
+  it("parcela já vista na fatura não se desfaz", () => {
+    const parcela = { ...manual, installment_plan_id: "p", installment_number: 2, installment_count: 3 }
+    expect(canUndo(tx(parcela))).toBe(true)
+    expect(canUndo(tx({ ...parcela, mirror_account_id: "cartao" }))).toBe(false)
   })
 })

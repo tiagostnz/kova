@@ -1,7 +1,7 @@
 "use server"
 
 // Corrigir lançamentos pelo Extrato: trocar a categoria de um importado, ou desfazer
-// um feito à mão. Roda no servidor do Next e chama a API em Go.
+// um feito à mão (ou uma compra parcelada inteira). Roda no servidor do Next e chama a API em Go.
 
 import { revalidatePath } from "next/cache"
 
@@ -49,6 +49,31 @@ export async function undoEntry(transactionId: string): Promise<ActionResult<nul
       return { ok: false, message: err.message }
     }
     console.error("desfazer falhou", err instanceof Error ? err.message : err)
+    return { ok: false, message: "Não deu pra desfazer agora. Tente de novo." }
+  }
+
+  revalidatePath("/extrato")
+  revalidatePath("/")
+  return { ok: true, data: null }
+}
+
+/**
+ * Desfaz uma compra parcelada inteira: as parcelas que já caíram ganham estorno e as
+ * previstas são apagadas (ainda não aconteceram). A API recusa se a fatura já mostrou
+ * alguma parcela.
+ */
+export async function undoPurchase(planId: string): Promise<ActionResult<null>> {
+  const householdId = process.env.KOVA_HOUSEHOLD_ID
+  if (!householdId) return { ok: false, message: "Desfazer precisa da API ligada (KOVA_HOUSEHOLD_ID)." }
+  if (!UUID.test(planId)) return { ok: false, message: "Compra inválida." }
+
+  try {
+    await apiPost(`/households/${encodeURIComponent(householdId)}/installment-plans/${planId}/cancel`)
+  } catch (err) {
+    if (err instanceof ApiError && err.code !== "unreachable" && err.status < 500) {
+      return { ok: false, message: err.message }
+    }
+    console.error("desfazer compra falhou", err instanceof Error ? err.message : err)
     return { ok: false, message: "Não deu pra desfazer agora. Tente de novo." }
   }
 
