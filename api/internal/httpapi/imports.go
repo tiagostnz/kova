@@ -18,6 +18,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"time"
 
@@ -25,6 +26,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"financas/api/internal/importer"
+	"financas/api/internal/installment"
 	"financas/api/internal/ledger"
 	"financas/api/internal/mirror"
 	"financas/api/internal/store"
@@ -35,10 +37,11 @@ const (
 	maxImportBodyBytes = 6 << 20 // arquivo + escolhas (uma por linha)
 
 	choiceSkip = "skip"
-	// A linha é o mesmo dinheiro de um lançamento de outro extrato (ver
-	// internal/mirror): casa com ele em vez de criar outro. Só vale pra linha que
-	// veio com "mirror" na prévia, e só se a pessoa escolher: sem escolha, a linha
-	// vai pra "A classificar" como qualquer outra.
+	// A linha é o mesmo dinheiro de um lançamento que já está no Kova: de outro
+	// extrato (ver internal/mirror) ou uma parcela lançada à mão (ver
+	// internal/installment). Casa com ele em vez de criar outro. Só vale pra linha
+	// que veio com "mirror" ou "installment" na prévia, e só se a pessoa escolher:
+	// sem escolha, a linha vai pra "A classificar" como qualquer outra.
 	choiceSame = "same"
 )
 
@@ -51,6 +54,16 @@ type importRowJSON struct {
 	SuggestedAccountID *uuid.UUID `json:"suggested_account_id"`
 	// Lançamento de outro extrato que parece ser o mesmo dinheiro (null = nenhum).
 	Mirror *mirrorJSON `json:"mirror"`
+	// Parcela lançada à mão que é esta linha "Parcela n/N" da fatura (null = nenhuma).
+	Installment *installmentMatchJSON `json:"installment"`
+}
+
+type installmentMatchJSON struct {
+	TransactionID     uuid.UUID `json:"transaction_id"`
+	Description       string    `json:"description"` // da compra, como foi lançada
+	PurchasedOn       string    `json:"purchased_on"`
+	InstallmentNumber int32     `json:"installment_number"`
+	InstallmentCount  int32     `json:"installment_count"`
 }
 
 type mirrorJSON struct {
@@ -70,12 +83,14 @@ type importPreviewJSON struct {
 	New        int             `json:"new"`
 	Duplicates int             `json:"duplicates"`
 	Mirrors    int             `json:"mirrors"` // das novas, quantas parecem estar em outro extrato
+	// Das novas, quantas são parcela de compra lançada à mão.
+	Installments int `json:"installments"`
 }
 
 type importResultJSON struct {
 	BatchID         *uuid.UUID `json:"batch_id"` // null quando nada entrou nem casou
 	Imported        int        `json:"imported"`
-	Linked          int        `json:"linked"`           // casadas com lançamento de outro extrato
+	Linked          int        `json:"linked"`           // casadas com lançamento que já estava no Kova
 	SkippedExisting int        `json:"skipped_existing"` // já estavam no Kova
 	SkippedByYou    int        `json:"skipped_by_you"`
 }
@@ -173,7 +188,7 @@ func (s *Server) previewImport(w http.ResponseWriter, r *http.Request) {
 		writeDBError(w, err)
 		return
 	}
-	mirrors, err := findMirrors(ctx, q, in, isExisting)
+	installments, mirrors, err := findLinks(ctx, q, in, isExisting)
 	if err != nil {
 		writeDBError(w, err)
 		return
@@ -206,6 +221,16 @@ func (s *Server) previewImport(w http.ResponseWriter, r *http.Request) {
 			}
 			out.Mirrors++
 		}
+		if c, ok := installments[i]; ok {
+			item.Installment = &installmentMatchJSON{
+				TransactionID:     c.TransactionID,
+				Description:       c.Description,
+				PurchasedOn:       c.FirstDueOn.Format(dateLayout),
+				InstallmentNumber: c.InstallmentNumber,
+				InstallmentCount:  c.InstallmentCount,
+			}
+			out.Installments++
+		}
 		if item.Duplicate {
 			out.Duplicates++
 		} else {
@@ -227,6 +252,70 @@ func existingKeys(ctx context.Context, q *store.Queries, in *parsedImport) (map[
 	out := make(map[string]bool, len(keys))
 	for _, k := range keys {
 		out[k] = true
+	}
+	return out, nil
+}
+
+// findLinks acha as linhas que são o mesmo dinheiro de algo que já está no Kova:
+// primeiro as parcelas lançadas à mão, depois (nas que sobraram) o outro extrato.
+func findLinks(ctx context.Context, q *store.Queries, in *parsedImport, existing map[string]bool) (
+	map[int]store.InstallmentCandidatesRow, map[int]store.MirrorCandidatesRow, error) {
+	installments, err := findInstallments(ctx, q, in, existing)
+	if err != nil {
+		return nil, nil, err
+	}
+	skip := maps.Clone(existing)
+	for i := range installments {
+		skip[in.keys[i]] = true
+	}
+	mirrors, err := findMirrors(ctx, q, in, skip)
+	if err != nil {
+		return nil, nil, err
+	}
+	return installments, mirrors, nil
+}
+
+// findInstallments acha, por índice da linha, a parcela lançada à mão que é esta
+// linha "Parcela n/N" da fatura (regra em internal/installment). Só na fatura.
+func findInstallments(ctx context.Context, q *store.Queries, in *parsedImport, existing map[string]bool) (
+	map[int]store.InstallmentCandidatesRow, error) {
+	out := map[int]store.InstallmentCandidatesRow{}
+	if in.account.Kind != ledger.Liability {
+		return out, nil
+	}
+	var index []int
+	var rows []installment.Row
+	for i, row := range in.rows {
+		// Compra no cartão vem negativa (dívida); estorno e pagamento ficam de fora.
+		if existing[in.keys[i]] || row.InstallmentNumber == 0 || row.AmountCents >= 0 {
+			continue
+		}
+		index = append(index, i)
+		rows = append(rows, installment.Row{
+			OccurredOn: row.OccurredOn, AmountCents: -row.AmountCents,
+			Number: row.InstallmentNumber, Count: row.InstallmentCount,
+		})
+	}
+	if len(rows) == 0 {
+		return out, nil
+	}
+	found, err := q.InstallmentCandidates(ctx, store.InstallmentCandidatesParams{
+		HouseholdID: in.householdID, CardAccountID: in.account.ID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	candidates := make([]installment.Candidate, len(found))
+	byID := make(map[uuid.UUID]store.InstallmentCandidatesRow, len(found))
+	for j, c := range found {
+		candidates[j] = installment.Candidate{
+			TransactionID: c.TransactionID, OccurredOn: c.OccurredOn, PurchasedOn: c.FirstDueOn,
+			AmountCents: c.AmountCents, Number: int(c.InstallmentNumber), Count: int(c.InstallmentCount),
+		}
+		byID[c.TransactionID] = c
+	}
+	for k, c := range installment.Match(rows, candidates) {
+		out[index[k]] = byID[c.TransactionID]
 	}
 	return out, nil
 }
@@ -372,13 +461,15 @@ func (s *Server) confirmImport(w http.ResponseWriter, r *http.Request) {
 		writeDBError(w, err)
 		return
 	}
-	mirrors, err := findMirrors(ctx, q, in, existing)
+	installments, mirrors, err := findLinks(ctx, q, in, existing)
 	if err != nil {
 		writeDBError(w, err)
 		return
 	}
 	for i, key := range in.keys {
-		if _, ok := mirrors[i]; choices[key] == choiceSame && !ok && !existing[key] {
+		_, isMirror := mirrors[i]
+		_, isInstallment := installments[i]
+		if choices[key] == choiceSame && !isMirror && !isInstallment && !existing[key] {
 			// Entre a prévia e a confirmação o outro lado sumiu ou já foi casado.
 			writeError(w, http.StatusConflict, "mirror_changed",
 				"o lançamento do outro extrato mudou desde a prévia; veja a prévia de novo")
@@ -408,7 +499,13 @@ func (s *Server) confirmImport(w http.ResponseWriter, r *http.Request) {
 			res.SkippedByYou++
 			continue
 		case choiceSame:
-			if !linkMirror(ctx, w, q, in, mirrors[i], key, batchID) {
+			var linked bool
+			if c, ok := installments[i]; ok {
+				linked = linkInstallment(ctx, w, q, in, c, -row.AmountCents, key, batchID)
+			} else {
+				linked = linkMirror(ctx, w, q, in, mirrors[i], key, batchID)
+			}
+			if !linked {
 				return
 			}
 			res.Linked++
@@ -516,6 +613,36 @@ func linkMirror(ctx context.Context, w http.ResponseWriter, q *store.Queries, in
 	if n != 1 {
 		writeError(w, http.StatusConflict, "mirror_changed",
 			"o lançamento do outro extrato mudou desde a prévia; veja a prévia de novo")
+		return false
+	}
+	return true
+}
+
+// linkInstallment casa a linha "Parcela n/N" da fatura com a parcela lançada à mão,
+// sem criar nada: a chave da linha fica na parcela (mirror_key, pra importar de novo
+// continuar pulando) e, se o valor difere por arredondamento, vale o da fatura.
+//
+// Escreve o erro e devolve false se não deu.
+func linkInstallment(ctx context.Context, w http.ResponseWriter, q *store.Queries, in *parsedImport,
+	c store.InstallmentCandidatesRow, amountCents int64, key string, batchID uuid.UUID) bool {
+	n, err := q.SetMirror(ctx, store.SetMirrorParams{
+		MirrorKey: &key, MirrorBatchID: &batchID, ID: c.TransactionID, HouseholdID: in.householdID,
+	})
+	if err != nil {
+		writeDBError(w, err)
+		return false
+	}
+	if n != 1 { // outra importação casou primeiro
+		writeError(w, http.StatusConflict, "mirror_changed", "a parcela mudou desde a prévia; veja a prévia de novo")
+		return false
+	}
+	if amountCents == c.AmountCents {
+		return true
+	}
+	if _, err := q.SetInstallmentAmount(ctx, store.SetInstallmentAmountParams{
+		AmountCents: amountCents, TransactionID: c.TransactionID, HouseholdID: in.householdID,
+	}); err != nil {
+		writeDBError(w, err)
 		return false
 	}
 	return true
