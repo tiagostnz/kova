@@ -93,9 +93,25 @@ func Clean(s string) string {
 }
 
 var (
-	installment = regexp.MustCompile(`parcela\s*\d+\s*/\s*\d+`)
-	notLetters  = regexp.MustCompile(`[^a-z]+`)
+	installment      = regexp.MustCompile(`parcela\s*\d+\s*/\s*\d+`)
+	installmentParts = regexp.MustCompile(`(?i)parcela\s*(\d{1,3})\s*/\s*(\d{1,3})`)
+	notLetters       = regexp.MustCompile(`[^a-z]+`)
 )
+
+// InstallmentOf lê o "Parcela 2/3" que a fatura põe na descrição de compra
+// parcelada. ok = false se não tem, ou se os números não fazem sentido (0/3, 4/3).
+func InstallmentOf(desc string) (number, count int, ok bool) {
+	m := installmentParts.FindStringSubmatch(desc)
+	if m == nil {
+		return 0, 0, false
+	}
+	number, _ = strconv.Atoi(m[1])
+	count, _ = strconv.Atoi(m[2])
+	if number < 1 || count < 2 || number > count {
+		return 0, 0, false
+	}
+	return number, count, true
+}
 
 // MatchKey "achata" a descrição pra reconhecer o mesmo estabelecimento em
 // meses diferentes: "IFOOD *Rest. Sabor 123 - Parcela 2/3" e "Ifood *Rest Sabor 77"

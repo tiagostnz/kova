@@ -43,6 +43,9 @@ type Row struct {
 	Description string    // já limpa (ver Clean)
 	MatchKey    string    // forma "achatada" da descrição, pra sugerir categoria
 	AmountCents int64     // do ponto de vista da conta importada
+	// Compra parcelada na fatura ("Parcela 2/3"): 2 e 3. Zero quando não é parcela.
+	InstallmentNumber int
+	InstallmentCount  int
 }
 
 var (
@@ -176,12 +179,14 @@ func parseCartao(col map[string]int, body [][]string) ([]Row, error) {
 		seen[base]++
 		sum := sha256.Sum256([]byte(fmt.Sprintf("%s|%d", base, seen[base])))
 
-		rows = append(rows, Row{
+		row := Row{
 			Line: line, Key: "nubank-cartao:" + hex.EncodeToString(sum[:16]), OccurredOn: day,
 			Description: desc, MatchKey: MatchKey(desc),
 			// Na fatura a compra vem positiva; pra conta do cartão ela é dívida (negativa).
 			AmountCents: -cents,
-		})
+		}
+		row.InstallmentNumber, row.InstallmentCount, _ = InstallmentOf(desc)
+		rows = append(rows, row)
 	}
 	return rows, nil
 }

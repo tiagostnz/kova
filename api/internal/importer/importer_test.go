@@ -166,3 +166,23 @@ func TestMatchKey(t *testing.T) {
 		t.Errorf("acento: %q", MatchKey("Pão de Açúcar"))
 	}
 }
+
+func TestInstallmentOf(t *testing.T) {
+	cases := []struct {
+		in       string
+		n, count int
+		ok       bool
+	}{
+		{"Loja Fone - Parcela 2/3", 2, 3, true},
+		{"MAGALU PARCELA 10 / 12", 10, 12, true},
+		{"Ifood *Restaurante Sabor", 0, 0, false},
+		{"Loja - Parcela 4/3", 0, 0, false},
+		{"Loja - Parcela 0/3", 0, 0, false},
+	}
+	for _, c := range cases {
+		n, count, ok := InstallmentOf(c.in)
+		if n != c.n || count != c.count || ok != c.ok {
+			t.Errorf("InstallmentOf(%q) = %d, %d, %v", c.in, n, count, ok)
+		}
+	}
+}
