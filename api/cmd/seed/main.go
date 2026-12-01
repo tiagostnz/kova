@@ -1,14 +1,17 @@
-// Cria uma casa de exemplo com contas, caixinhas e lançamentos, pra tela inicial
-// ter o que mostrar enquanto ainda não existe tela de cadastro nem importação.
+// Cria uma Casa de exemplo com contas, caixinhas e lançamentos, pra ter o que
+// mostrar sem precisar lançar tudo à mão.
 //
-//	go run ./cmd/seed
+//	go run ./cmd/seed -dono dev:tiago
 //
-// Cada execução cria uma casa NOVA e imprime o id dela; é esse id que vai no
-// web/.env.local. Tudo roda numa transação só: ou a casa nasce inteira, ou nada.
+// -dono é quem vai ver a Casa: o "subject" do login ("dev:<nome>" no "Entrar como
+// dev", "google:<id>" no Google). Ela vira admin. Sem -dono, a Casa nasce sem
+// ninguém e não aparece pra ninguém. Cada execução cria uma Casa NOVA. Tudo roda numa
+// transação só: ou a Casa nasce inteira, ou nada.
 package main
 
 import (
 	"context"
+	"flag"
 	"fmt"
 	"log"
 	"time"
@@ -77,6 +80,10 @@ var entries = []entry{
 }
 
 func main() {
+	owner := flag.String("dono", "", `quem administra a Casa, ex.: "dev:tiago"`)
+	ownerName := flag.String("nome", "Tiago", "nome da pessoa, se ela ainda não entrou nenhuma vez")
+	flag.Parse()
+
 	loc, err := time.LoadLocation("America/Sao_Paulo")
 	if err != nil {
 		log.Fatal(err)
@@ -97,16 +104,17 @@ func main() {
 	}
 	defer pool.Close()
 
-	id, err := seed(ctx, pool, today, payday)
+	id, err := seed(ctx, pool, today, payday, *owner, *ownerName)
 	if err != nil {
 		log.Fatalf("seed: %v", err)
 	}
-	fmt.Printf("Casa de exemplo criada: %s\n\n", id)
-	fmt.Println("Coloque no web/.env.local:")
-	fmt.Printf("KOVA_HOUSEHOLD_ID=%s\n", id)
+	fmt.Printf("Casa de exemplo criada: %s\n", id)
+	if *owner == "" {
+		fmt.Println("Ninguém é membro dela: rode de novo com -dono dev:<seu nome> pra ver no app.")
+	}
 }
 
-func seed(ctx context.Context, pool *pgxpool.Pool, today, payday time.Time) (uuid.UUID, error) {
+func seed(ctx context.Context, pool *pgxpool.Pool, today, payday time.Time, owner, ownerName string) (uuid.UUID, error) {
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		return uuid.Nil, err
@@ -118,6 +126,16 @@ func seed(ctx context.Context, pool *pgxpool.Pool, today, payday time.Time) (uui
 	h, err := q.CreateHousehold(ctx, store.CreateHouseholdParams{Name: "Casa de exemplo", PayDay: &pd})
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("casa: %w", err)
+	}
+	if owner != "" {
+		// Se a pessoa ainda não entrou, ela nasce aqui; o espaço pessoal vem no primeiro login.
+		user, err := q.UpsertUser(ctx, store.UpsertUserParams{AuthSubject: &owner, Name: ownerName})
+		if err != nil {
+			return uuid.Nil, fmt.Errorf("dono: %w", err)
+		}
+		if _, err := q.AddMember(ctx, store.AddMemberParams{HouseholdID: h.ID, UserID: user.ID, Role: "admin"}); err != nil {
+			return uuid.Nil, fmt.Errorf("dono: %w", err)
+		}
 	}
 
 	// Saldo inicial sai de uma conta de patrimônio ("equity"): é o dinheiro que a
