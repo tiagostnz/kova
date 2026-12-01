@@ -11,10 +11,30 @@ import (
 	"github.com/google/uuid"
 )
 
+const addMember = `-- name: AddMember :execrows
+INSERT INTO household_members (household_id, user_id, role)
+VALUES ($1, $2, $3)
+ON CONFLICT (household_id, user_id) DO NOTHING
+`
+
+type AddMemberParams struct {
+	HouseholdID uuid.UUID `json:"household_id"`
+	UserID      uuid.UUID `json:"user_id"`
+	Role        string    `json:"role"`
+}
+
+func (q *Queries) AddMember(ctx context.Context, arg AddMemberParams) (int64, error) {
+	result, err := q.db.Exec(ctx, addMember, arg.HouseholdID, arg.UserID, arg.Role)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const createHousehold = `-- name: CreateHousehold :one
 INSERT INTO households (name, pay_day)
 VALUES ($1, $2)
-RETURNING id, name, pay_day, is_demo, expires_at, created_at
+RETURNING id, name, pay_day, is_demo, expires_at, created_at, kind, owner_user_id
 `
 
 type CreateHouseholdParams struct {
@@ -22,6 +42,7 @@ type CreateHouseholdParams struct {
 	PayDay *int16 `json:"pay_day"`
 }
 
+// Casa compartilhada (kind = 'shared', o padrão). Quem cria entra como admin.
 func (q *Queries) CreateHousehold(ctx context.Context, arg CreateHouseholdParams) (Household, error) {
 	row := q.db.QueryRow(ctx, createHousehold, arg.Name, arg.PayDay)
 	var i Household
@@ -32,34 +53,155 @@ func (q *Queries) CreateHousehold(ctx context.Context, arg CreateHouseholdParams
 		&i.IsDemo,
 		&i.ExpiresAt,
 		&i.CreatedAt,
+		&i.Kind,
+		&i.OwnerUserID,
 	)
 	return i, err
 }
 
+const createPersonalHousehold = `-- name: CreatePersonalHousehold :one
+INSERT INTO households (name, kind, owner_user_id)
+VALUES ($1, 'personal', $2)
+ON CONFLICT (owner_user_id) DO NOTHING
+RETURNING id
+`
+
+type CreatePersonalHouseholdParams struct {
+	Name        string     `json:"name"`
+	OwnerUserID *uuid.UUID `json:"owner_user_id"`
+}
+
+// Espaço pessoal: um por pessoa (UNIQUE owner_user_id). Se já existe, não cria outro.
+func (q *Queries) CreatePersonalHousehold(ctx context.Context, arg CreatePersonalHouseholdParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, createPersonalHousehold, arg.Name, arg.OwnerUserID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const getHousehold = `-- name: GetHousehold :one
-SELECT id, name, pay_day FROM households WHERE id = $1
+SELECT id, name, pay_day, kind FROM households WHERE id = $1
 `
 
 type GetHouseholdRow struct {
 	ID     uuid.UUID `json:"id"`
 	Name   string    `json:"name"`
 	PayDay *int16    `json:"pay_day"`
+	Kind   string    `json:"kind"`
 }
 
 func (q *Queries) GetHousehold(ctx context.Context, id uuid.UUID) (GetHouseholdRow, error) {
 	row := q.db.QueryRow(ctx, getHousehold, id)
 	var i GetHouseholdRow
-	err := row.Scan(&i.ID, &i.Name, &i.PayDay)
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.PayDay,
+		&i.Kind,
+	)
 	return i, err
 }
 
-const householdExists = `-- name: HouseholdExists :one
-SELECT EXISTS (SELECT 1 FROM households WHERE id = $1)
+const getMembership = `-- name: GetMembership :one
+SELECT m.role, h.kind
+FROM household_members m
+JOIN households h ON h.id = m.household_id
+WHERE m.household_id = $1
+  AND m.user_id = $2
 `
 
-func (q *Queries) HouseholdExists(ctx context.Context, id uuid.UUID) (bool, error) {
-	row := q.db.QueryRow(ctx, householdExists, id)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
+type GetMembershipParams struct {
+	HouseholdID uuid.UUID `json:"household_id"`
+	UserID      uuid.UUID `json:"user_id"`
+}
+
+type GetMembershipRow struct {
+	Role string `json:"role"`
+	Kind string `json:"kind"`
+}
+
+// Papel da pessoa no espaço. Sem linha = não é membro (a API responde 404).
+func (q *Queries) GetMembership(ctx context.Context, arg GetMembershipParams) (GetMembershipRow, error) {
+	row := q.db.QueryRow(ctx, getMembership, arg.HouseholdID, arg.UserID)
+	var i GetMembershipRow
+	err := row.Scan(&i.Role, &i.Kind)
+	return i, err
+}
+
+const listMembers = `-- name: ListMembers :many
+SELECT u.id, u.name, m.role
+FROM household_members m
+JOIN users u ON u.id = m.user_id
+WHERE m.household_id = $1
+ORDER BY m.created_at
+`
+
+type ListMembersRow struct {
+	ID   uuid.UUID `json:"id"`
+	Name string    `json:"name"`
+	Role string    `json:"role"`
+}
+
+// Quem é da casa. Só o nome: o e-mail de um não aparece pros outros.
+func (q *Queries) ListMembers(ctx context.Context, householdID uuid.UUID) ([]ListMembersRow, error) {
+	rows, err := q.db.Query(ctx, listMembers, householdID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListMembersRow
+	for rows.Next() {
+		var i ListMembersRow
+		if err := rows.Scan(&i.ID, &i.Name, &i.Role); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMyHouseholds = `-- name: ListMyHouseholds :many
+SELECT h.id, h.name, h.kind, h.pay_day, m.role
+FROM household_members m
+JOIN households h ON h.id = m.household_id
+WHERE m.user_id = $1
+ORDER BY (h.kind = 'personal') DESC, m.created_at
+`
+
+type ListMyHouseholdsRow struct {
+	ID     uuid.UUID `json:"id"`
+	Name   string    `json:"name"`
+	Kind   string    `json:"kind"`
+	PayDay *int16    `json:"pay_day"`
+	Role   string    `json:"role"`
+}
+
+// Os espaços da pessoa: o pessoal primeiro, depois as casas na ordem em que entrou.
+func (q *Queries) ListMyHouseholds(ctx context.Context, userID uuid.UUID) ([]ListMyHouseholdsRow, error) {
+	rows, err := q.db.Query(ctx, listMyHouseholds, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListMyHouseholdsRow
+	for rows.Next() {
+		var i ListMyHouseholdsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Kind,
+			&i.PayDay,
+			&i.Role,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

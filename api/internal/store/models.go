@@ -24,12 +24,25 @@ type Account struct {
 }
 
 type Household struct {
-	ID        uuid.UUID  `json:"id"`
-	Name      string     `json:"name"`
-	PayDay    *int16     `json:"pay_day"`
-	IsDemo    bool       `json:"is_demo"`
-	ExpiresAt *time.Time `json:"expires_at"`
-	CreatedAt time.Time  `json:"created_at"`
+	ID          uuid.UUID  `json:"id"`
+	Name        string     `json:"name"`
+	PayDay      *int16     `json:"pay_day"`
+	IsDemo      bool       `json:"is_demo"`
+	ExpiresAt   *time.Time `json:"expires_at"`
+	CreatedAt   time.Time  `json:"created_at"`
+	Kind        string     `json:"kind"`
+	OwnerUserID *uuid.UUID `json:"owner_user_id"`
+}
+
+type HouseholdInvite struct {
+	ID          uuid.UUID  `json:"id"`
+	HouseholdID uuid.UUID  `json:"household_id"`
+	TokenHash   []byte     `json:"token_hash"`
+	CreatedBy   *uuid.UUID `json:"created_by"`
+	ExpiresAt   time.Time  `json:"expires_at"`
+	AcceptedBy  *uuid.UUID `json:"accepted_by"`
+	AcceptedAt  *time.Time `json:"accepted_at"`
+	CreatedAt   time.Time  `json:"created_at"`
 }
 
 type HouseholdMember struct {
