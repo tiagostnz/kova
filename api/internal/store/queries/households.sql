@@ -42,3 +42,11 @@ FROM household_members m
 JOIN users u ON u.id = m.user_id
 WHERE m.household_id = @household_id
 ORDER BY m.created_at;
+
+-- Nome e dia do pagamento do espaço. O espaço pessoal se chama sempre "Meu" na tela,
+-- então lá só o dia muda.
+-- name: UpdateHousehold :one
+UPDATE households
+SET name = @name, pay_day = sqlc.narg(pay_day)
+WHERE id = @id
+RETURNING id, name, pay_day, kind;

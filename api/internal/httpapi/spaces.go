@@ -182,6 +182,59 @@ func (s *Server) getHousehold(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, spaceJSON{ID: h.ID, Name: h.Name, Kind: h.Kind, PayDay: h.PayDay, Role: m.Role})
 }
 
+// updateHousehold troca o nome (só da Casa) e o dia do pagamento. Só admin: no
+// espaço pessoal, a própria pessoa; na Casa, quem administra.
+func (s *Server) updateHousehold(w http.ResponseWriter, r *http.Request) {
+	id, m, ok := s.membershipOf(w, r)
+	if !ok {
+		return
+	}
+	if m.Role != roleAdmin {
+		writeError(w, http.StatusForbidden, "forbidden", "só quem administra a Casa muda isso")
+		return
+	}
+	var in struct {
+		Name   *string `json:"name"`
+		PayDay *int16  `json:"pay_day"`
+	}
+	if !readJSON(w, r, &in) {
+		return
+	}
+	if in.PayDay != nil && (*in.PayDay < 1 || *in.PayDay > 31) {
+		writeError(w, http.StatusUnprocessableEntity, "validation", "o dia do pagamento vai de 1 a 31")
+		return
+	}
+	q := store.New(s.pool)
+	h, err := q.GetHousehold(r.Context(), id)
+	if err != nil {
+		writeDBError(w, err)
+		return
+	}
+	name := h.Name
+	if in.Name != nil {
+		if m.Kind == kindPersonal {
+			writeError(w, http.StatusUnprocessableEntity, "personal_space", "o espaço pessoal não muda de nome")
+			return
+		}
+		name = strings.TrimSpace(*in.Name)
+		if msg := validateName(name); msg != "" {
+			writeError(w, http.StatusUnprocessableEntity, "validation", msg)
+			return
+		}
+	}
+	// PATCH: o que não veio continua como estava (dia do pagamento não se apaga por aqui).
+	payDay := h.PayDay
+	if in.PayDay != nil {
+		payDay = in.PayDay
+	}
+	u, err := q.UpdateHousehold(r.Context(), store.UpdateHouseholdParams{Name: name, PayDay: payDay, ID: id})
+	if err != nil {
+		writeDBError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, spaceJSON{ID: u.ID, Name: u.Name, Kind: u.Kind, PayDay: u.PayDay, Role: m.Role})
+}
+
 type memberJSON struct {
 	ID   uuid.UUID `json:"id"`
 	Name string    `json:"name"`

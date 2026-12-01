@@ -205,3 +205,37 @@ func (q *Queries) ListMyHouseholds(ctx context.Context, userID uuid.UUID) ([]Lis
 	}
 	return items, nil
 }
+
+const updateHousehold = `-- name: UpdateHousehold :one
+UPDATE households
+SET name = $1, pay_day = $2
+WHERE id = $3
+RETURNING id, name, pay_day, kind
+`
+
+type UpdateHouseholdParams struct {
+	Name   string    `json:"name"`
+	PayDay *int16    `json:"pay_day"`
+	ID     uuid.UUID `json:"id"`
+}
+
+type UpdateHouseholdRow struct {
+	ID     uuid.UUID `json:"id"`
+	Name   string    `json:"name"`
+	PayDay *int16    `json:"pay_day"`
+	Kind   string    `json:"kind"`
+}
+
+// Nome e dia do pagamento do espaço. O espaço pessoal se chama sempre "Meu" na tela,
+// então lá só o dia muda.
+func (q *Queries) UpdateHousehold(ctx context.Context, arg UpdateHouseholdParams) (UpdateHouseholdRow, error) {
+	row := q.db.QueryRow(ctx, updateHousehold, arg.Name, arg.PayDay, arg.ID)
+	var i UpdateHouseholdRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.PayDay,
+		&i.Kind,
+	)
+	return i, err
+}

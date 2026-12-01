@@ -118,6 +118,21 @@ func TestCasaCompartilhadaEEspacoPessoal(t *testing.T) {
 		t.Errorf("editor convidando: %d", code)
 	}
 
+	// Dia do pagamento: o dono muda no pessoal; o nome do pessoal não muda; editor não mexe na Casa.
+	var sp spaceJSON
+	if code := tiago.do("PATCH", pessoal, map[string]any{"pay_day": 10}, &sp); code != 200 || sp.PayDay == nil || *sp.PayDay != 10 || sp.Name != "Meu" {
+		t.Errorf("dia do pagamento no pessoal: %d %+v", code, sp)
+	}
+	if code := tiago.do("PATCH", pessoal, map[string]any{"name": "Outro"}, &e); code != 422 {
+		t.Errorf("renomear pessoal: %d", code)
+	}
+	if code := ana.do("PATCH", base, map[string]any{"pay_day": 1}, &e); code != http.StatusForbidden {
+		t.Errorf("editor mudando a Casa: %d", code)
+	}
+	if code := tiago.do("PATCH", base, map[string]any{"name": "Apê 42"}, &sp); code != 200 || sp.Name != "Apê 42" || sp.PayDay == nil || *sp.PayDay != 5 {
+		t.Errorf("renomear Casa: %d %+v", code, sp)
+	}
+
 	// Convite vale uma vez.
 	if code := bia.do("POST", "/invites/accept", map[string]string{"token": inv.Token}, &e); code != http.StatusGone || e.Error.Code != "invite_used" {
 		t.Errorf("convite usado: %d %+v", code, e)

@@ -37,6 +37,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /me", s.getMe)
 	mux.HandleFunc("POST /households", s.createHousehold)
 	mux.HandleFunc("GET /households/{household}", s.getHousehold)
+	mux.HandleFunc("PATCH /households/{household}", s.updateHousehold)
 	mux.HandleFunc("GET /households/{household}/members", s.listMembers)
 	mux.HandleFunc("POST /households/{household}/invites", s.createInvite)
 	mux.HandleFunc("POST /invites/preview", s.previewInvite)
