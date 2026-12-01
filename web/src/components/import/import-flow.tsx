@@ -58,10 +58,13 @@ export function ImportFlow({ accounts, today }: { accounts: Account[]; today: st
       const res = await previewImport(formData())
       if (!res.ok) return setError(res.message)
       // Começa com a sugestão de cada linha (ou "A classificar"); duplicadas não entram.
-      // Se a linha já está no Kova por outro extrato, começa como "é o mesmo".
+      // Se a linha já está no Kova (por outro extrato, ou é parcela lançada à mão),
+      // começa como "é o mesmo".
       const initial: Record<string, string> = {}
       for (const row of res.data.rows) {
-        if (!row.duplicate) initial[row.key] = row.mirror ? SAME : (row.suggested_account_id ?? UNCLASSIFIED)
+        if (!row.duplicate) {
+          initial[row.key] = row.mirror || row.installment ? SAME : (row.suggested_account_id ?? UNCLASSIFIED)
+        }
       }
       setChoices(initial)
       setStep({ name: "preview", preview: res.data })
@@ -109,7 +112,7 @@ export function ImportFlow({ accounts, today }: { accounts: Account[]; today: st
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {r.linked > 0 &&
-              `${r.linked} ${r.linked === 1 ? "era o mesmo dinheiro" : "eram o mesmo dinheiro"} de outro extrato e não ${r.linked === 1 ? "foi duplicado" : "foram duplicados"}. `}
+              `${r.linked} já ${r.linked === 1 ? "estava" : "estavam"} no Kova (outro extrato ou parcela lançada à mão) e não ${r.linked === 1 ? "foi duplicado" : "foram duplicados"}. `}
             {r.skipped_existing > 0 && `${r.skipped_existing} já estavam no Kova. `}
             {r.skipped_by_you > 0 && `${r.skipped_by_you} você deixou de fora. `}
             O que ficou &ldquo;A classificar&rdquo; dá pra ajustar depois.
@@ -164,6 +167,8 @@ export function ImportFlow({ accounts, today }: { accounts: Account[]; today: st
               {preview.new} {preview.new === 1 ? "novo" : "novos"}
               {preview.duplicates > 0 && ` · ${preview.duplicates} já ${preview.duplicates === 1 ? "estava" : "estavam"} no Kova`}
               {preview.mirrors > 0 && ` · ${preview.mirrors} também no extrato de outra conta`}
+              {preview.installments > 0 &&
+                ` · ${preview.installments} ${preview.installments === 1 ? "parcela que você já lançou" : "parcelas que você já lançou"}`}
             </p>
           </div>
           {errorBox}
@@ -317,6 +322,18 @@ function PreviewRow({
         </p>
       )}
 
+      {row.installment && (
+        // Ex.: "Loja Fone - Parcela 2/3" na fatura = a parcela 2 do "Fone" lançado à mão.
+        <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
+          <Link2 className="mt-px size-3.5 shrink-0" aria-hidden />
+          <span>
+            É a parcela {row.installment.installment_number}/{row.installment.installment_count} de &ldquo;
+            {row.installment.description || "compra parcelada"}&rdquo;, que você lançou à mão.
+            {same && " Fica conferida na fatura, sem duplicar."}
+          </span>
+        </p>
+      )}
+
       {row.duplicate ? (
         <p className="text-xs text-muted-foreground">Já está no Kova: vai ser pulado.</p>
       ) : (
@@ -327,6 +344,7 @@ function PreviewRow({
           className={cn(field, "py-2")}
         >
           {row.mirror && <option value={SAME}>É o mesmo dinheiro (não duplicar)</option>}
+          {row.installment && <option value={SAME}>É a parcela que já lancei (não duplicar)</option>}
           <option value={UNCLASSIFIED}>A classificar</option>
           {groups.map((g) => (
             <optgroup key={g.label} label={g.label}>
