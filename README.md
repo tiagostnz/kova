@@ -45,13 +45,25 @@ O front só fala com a API pelo servidor do Next: o navegador nunca chama a API 
 
 ## API
 
-Ainda sem login (entra na fase 1b): a casa vai na URL e a API só escuta em `localhost`.
-Valores sempre em centavos; datas em `AAAA-MM-DD`.
+Quem chama a API é o servidor do Next, nunca o navegador. Cada chamada leva um token
+curto (JWT HS256, assinado com `KOVA_API_SECRET`) que diz quem está logado; a API
+confere a assinatura e só abre um espaço pra quem é membro dele. Sem token: 401.
+A API só escuta em `localhost`. Valores sempre em centavos; datas em `AAAA-MM-DD`.
+
+Cada pessoa tem um **espaço pessoal** (criado no primeiro login, só dela) e pode
+participar de **Casas** (espaços compartilhados, por convite). As rotas
+`/households/{id}/...` valem pros dois: o `{id}` é o espaço.
 
 | Método | Rota | O que faz |
 |---|---|---|
-| `POST` | `/households` | Cria uma casa (`name`, `pay_day`) |
-| `GET` | `/households/{id}` | Nome e dia do pagamento da casa |
+| `POST` | `/me` | Primeiro login (e os seguintes): cria a pessoa e o espaço pessoal; devolve os espaços |
+| `GET` | `/me` | Quem está logado e os espaços dela (pessoal + Casas, com o papel) |
+| `POST` | `/households` | Cria uma Casa (`name`, `pay_day`); quem cria é admin |
+| `GET` | `/households/{id}` | Nome, tipo (`personal`/`shared`), dia do pagamento e seu papel |
+| `GET` | `/households/{id}/members` | Quem é da Casa (só o nome) |
+| `POST` | `/households/{id}/invites` | Link de convite pra Casa (só admin; vale 7 dias, uma vez) |
+| `POST` | `/invites/preview` | De quem é o convite (`token` no corpo, nunca na URL) |
+| `POST` | `/invites/accept` | Entra na Casa como editor e gasta o convite |
 | `POST` | `/households/{id}/accounts` | Cria conta, categoria ou caixinha |
 | `GET` | `/households/{id}/accounts` | Contas com saldo de hoje (lançamento futuro fica de fora) |
 | `POST` | `/households/{id}/transactions` | Registra "entrou", "saiu" ou "transferi" |

@@ -69,6 +69,7 @@ O gasto é contado uma vez só, na compra. Pagar a fatura é só quitar uma dív
 erDiagram
     users ||--o{ household_members : "participa"
     households ||--o{ household_members : "tem"
+    households ||--o{ household_invites : "convida"
     users ||--o{ user_features : "libera"
     households ||--o{ accounts : "tem"
     households ||--o{ transactions : "tem"
@@ -94,6 +95,8 @@ erDiagram
         uuid id PK
         text name
         smallint pay_day "dia do pagamento, pro herói"
+        text kind "personal | shared (Casa)"
+        uuid owner_user_id FK,UK "dono do espaço pessoal"
         boolean is_demo
         timestamptz expires_at "só casas de visitante"
     }
@@ -101,6 +104,13 @@ erDiagram
         uuid household_id PK,FK
         uuid user_id PK,FK
         text role "admin | editor | viewer"
+    }
+    household_invites {
+        uuid id PK
+        uuid household_id FK
+        bytea token_hash UK "sha256 do código do link"
+        timestamptz expires_at
+        timestamptz accepted_at "vale uma vez"
     }
     accounts {
         uuid id PK
@@ -280,6 +290,35 @@ quando os dois tiverem extrato.
 Ainda não faz: importar OFX, e casar lançamento **manual** com linha de extrato
 (conciliação). Hoje casa importado com importado e, na fatura, a parcela lançada à mão
 (ver abaixo).
+
+## Login, espaço pessoal e Casa
+
+Cada pessoa tem dois tipos de espaço, e os dois são uma `household` no banco:
+
+- **Pessoal** (`kind = 'personal'`): nasce no primeiro login (`POST /me`), com
+  `owner_user_id` = a pessoa. `UNIQUE (owner_user_id)`: um por pessoa. Não aceita
+  convite. Apagar a pessoa apaga o espaço pessoal dela (LGPD).
+- **Casa** (`kind = 'shared'`): quem cria é admin e chama os outros por link de convite.
+  Quem entra é editor (lança e corrige); viewer só vê.
+
+**Por que dois espaços, e não "contas pessoais dentro da Casa":** a privacidade fica na
+estrutura. Toda tabela de dados tem `household_id`, nada cruza de espaço (chave
+estrangeira composta) e a API só abre um espaço pra quem é membro. Pra alguém da Casa
+ver um gasto pessoal, teria que ser membro do espaço pessoal, e isso o banco não deixa
+acontecer. Com contas marcadas "minha" dentro de um espaço só, bastaria uma consulta
+esquecer um filtro pra vazar.
+
+- **Quem é quem**: o login (Google) fica no Next. A cada chamada, o servidor do Next
+  assina um JWT de 5 minutos (`iss kova-web`, `aud kova-api`, HS256 com
+  `KOVA_API_SECRET`) com `sub` = id no provedor (`google:1234`). A API confere e acha a
+  pessoa em `users.auth_subject`. O navegador nunca vê esse token.
+- **Fora do espaço = 404**, igual a um id que não existe: não dá pra descobrir que o
+  espaço de outra pessoa existe. Viewer tentando escrever recebe 403.
+- **Convite** (`household_invites`): 32 bytes aleatórios no link; o banco guarda só o
+  `sha256` do código. Vale 7 dias e uma vez (`accepted_at`). O código vai no corpo da
+  requisição, nunca na URL da API (URL aparece em log).
+- **O que um vê do outro na Casa**: só o nome (`GET .../members`). O e-mail fica com
+  cada um.
 
 ## Compra parcelada no cartão
 
