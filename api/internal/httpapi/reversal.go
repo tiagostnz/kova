@@ -10,8 +10,10 @@ package httpapi
 // errada, reclassifica; ver recategorize.go).
 
 import (
+	"context"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -61,28 +63,16 @@ func (s *Server) reverseTransaction(w http.ResponseWriter, r *http.Request) {
 	case orig.Reversed:
 		writeError(w, http.StatusConflict, "already_reversed", "esse lançamento já foi desfeito")
 		return
+	case orig.InstallmentPlanID != nil:
+		writeError(w, http.StatusUnprocessableEntity, "installment",
+			"isso é parcela de uma compra parcelada; desfaça a compra toda")
+		return
 	}
 
-	lines, err := q.ListPostingsOfTransaction(ctx, store.ListPostingsOfTransactionParams{TransactionID: txID, HouseholdID: householdID})
+	id, err := createReversal(ctx, q, householdID, txID, orig.OccurredOn, orig.Description)
 	if err != nil {
 		writeDBError(w, err)
 		return
-	}
-	id, err := q.CreateReversal(ctx, store.CreateReversalParams{
-		HouseholdID: householdID, OccurredOn: orig.OccurredOn, Description: orig.Description, ReversesID: &txID,
-	})
-	if err != nil {
-		writeDBError(w, err)
-		return
-	}
-	for _, l := range lines {
-		err := q.CreatePosting(ctx, store.CreatePostingParams{
-			TransactionID: id, HouseholdID: householdID, AccountID: l.AccountID, AmountCents: -l.AmountCents,
-		})
-		if err != nil {
-			writeDBError(w, err)
-			return
-		}
 	}
 	// O trigger confere aqui que o estorno fecha em zero (fecha: é o original com o sinal trocado).
 	if err := tx.Commit(ctx); err != nil {
@@ -90,4 +80,29 @@ func (s *Server) reverseTransaction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]uuid.UUID{"id": id})
+}
+
+// createReversal grava o estorno de um lançamento: mesma data e descrição, as mesmas
+// contas com o sinal trocado. Quem chama já conferiu que pode desfazer.
+func createReversal(ctx context.Context, q *store.Queries, householdID, txID uuid.UUID,
+	occurredOn time.Time, description string) (uuid.UUID, error) {
+	lines, err := q.ListPostingsOfTransaction(ctx, store.ListPostingsOfTransactionParams{TransactionID: txID, HouseholdID: householdID})
+	if err != nil {
+		return uuid.Nil, err
+	}
+	id, err := q.CreateReversal(ctx, store.CreateReversalParams{
+		HouseholdID: householdID, OccurredOn: occurredOn, Description: description, ReversesID: &txID,
+	})
+	if err != nil {
+		return uuid.Nil, err
+	}
+	for _, l := range lines {
+		err := q.CreatePosting(ctx, store.CreatePostingParams{
+			TransactionID: id, HouseholdID: householdID, AccountID: l.AccountID, AmountCents: -l.AmountCents,
+		})
+		if err != nil {
+			return uuid.Nil, err
+		}
+	}
+	return id, nil
 }

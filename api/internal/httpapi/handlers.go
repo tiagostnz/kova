@@ -215,6 +215,11 @@ type transactionJSON struct {
 	ReversesID *uuid.UUID `json:"reverses_id"`
 	// Lançamento à mão que foi desfeito: continua no histórico, mas não conta mais.
 	Reversed bool `json:"reversed"`
+	// Parcela de compra parcelada: de qual compra, qual parcela e de quantas. Data
+	// futura = prevista (ainda não caiu no cartão).
+	InstallmentPlanID *uuid.UUID `json:"installment_plan_id"`
+	InstallmentNumber *int16     `json:"installment_number"`
+	InstallmentCount  *int16     `json:"installment_count"`
 }
 
 const maxDescriptionLen = 200
@@ -434,6 +439,10 @@ type postingRow struct {
 	ReversesID *uuid.UUID `json:"reverses_id"`
 	// Já foi desfeito por um estorno.
 	Reversed bool `json:"reversed"`
+	// Parcela de compra parcelada (se for uma).
+	InstallmentPlanID *uuid.UUID `json:"installment_plan_id"`
+	InstallmentNumber *int16     `json:"installment_number"`
+	InstallmentCount  *int16     `json:"installment_count"`
 }
 
 // groupTransactions junta as linhas de cada lançamento (vêm ordenadas por
@@ -461,6 +470,9 @@ func groupTransactions(rows []postingRow) []transactionJSON {
 			MirrorAccountID:    head.MirrorAccountID,
 			ReversesID:         head.ReversesID,
 			Reversed:           head.Reversed,
+			InstallmentPlanID:  head.InstallmentPlanID,
+			InstallmentNumber:  head.InstallmentNumber,
+			InstallmentCount:   head.InstallmentCount,
 		}
 		if head.ReversesID != nil {
 			// Estorno: descreve o original que ele desfaz (as linhas com o sinal de volta),

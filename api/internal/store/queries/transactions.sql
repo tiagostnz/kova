@@ -22,12 +22,16 @@ SELECT
     b.account_id  AS statement_account_id, -- conta do extrato, se veio de importação
     mb.account_id AS mirror_account_id,    -- o outro extrato onde o mesmo dinheiro apareceu
     t.reverses_id,                         -- este é o estorno de qual lançamento
-    EXISTS (SELECT 1 FROM transactions rv WHERE rv.reverses_id = t.id)::bool AS reversed
+    EXISTS (SELECT 1 FROM transactions rv WHERE rv.reverses_id = t.id)::bool AS reversed,
+    t.installment_plan_id,                 -- parcela de compra parcelada: qual compra
+    t.installment_number,                  -- e qual parcela
+    ip.installments AS installment_count   -- de quantas
 FROM transactions t
 JOIN postings p ON p.transaction_id = t.id
 JOIN accounts a ON a.id = p.account_id
 LEFT JOIN import_batches b ON b.id = t.import_batch_id
 LEFT JOIN import_batches mb ON mb.id = t.mirror_batch_id
+LEFT JOIN installment_plans ip ON ip.id = t.installment_plan_id
 WHERE t.household_id = @household_id
   AND t.occurred_on >= @from_date
   AND t.occurred_on < @to_date
@@ -57,13 +61,17 @@ SELECT
     b.account_id  AS statement_account_id,
     mb.account_id AS mirror_account_id,
     t.reverses_id,
-    EXISTS (SELECT 1 FROM transactions rv WHERE rv.reverses_id = t.id)::bool AS reversed
+    EXISTS (SELECT 1 FROM transactions rv WHERE rv.reverses_id = t.id)::bool AS reversed,
+    t.installment_plan_id,
+    t.installment_number,
+    ip.installments AS installment_count
 FROM recent r
 JOIN transactions t ON t.id = r.id
 JOIN postings p ON p.transaction_id = t.id
 JOIN accounts a ON a.id = p.account_id
 LEFT JOIN import_batches b ON b.id = t.import_batch_id
 LEFT JOIN import_batches mb ON mb.id = t.mirror_batch_id
+LEFT JOIN installment_plans ip ON ip.id = t.installment_plan_id
 ORDER BY t.occurred_on DESC, t.id DESC, p.amount_cents DESC;
 
 -- Trava o lançamento pra trocar a categoria e diz se ele veio de importação
@@ -85,14 +93,15 @@ WHERE transaction_id = @transaction_id
   AND household_id = @household_id
   AND account_id <> @statement_account_id;
 
--- Trava o lançamento pra desfazer e diz se pode: só manual, que não é estorno e
--- que ainda não foi desfeito.
+-- Trava o lançamento pra desfazer e diz se pode: só manual, que não é estorno,
+-- que ainda não foi desfeito e que não é parcela (parcela se desfaz com a compra toda).
 -- name: LockTransactionForReversal :one
 SELECT
     t.source,
     t.occurred_on,
     t.description,
     t.reverses_id,
+    t.installment_plan_id,
     EXISTS (SELECT 1 FROM transactions rv WHERE rv.reverses_id = t.id)::bool AS reversed
 FROM transactions t
 WHERE t.id = @id

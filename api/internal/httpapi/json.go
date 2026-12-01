@@ -45,8 +45,9 @@ func readJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 
 // Mensagens amigáveis pras regras que o banco garante, pelo nome da constraint.
 var uniqueMessages = map[string]string{
-	"transactions_idempotency": "esse lançamento já foi registrado",
-	"accounts_name_unique":     "já existe uma conta com esse nome",
+	"transactions_idempotency":      "esse lançamento já foi registrado",
+	"installment_plans_idempotency": "essa compra já foi registrada",
+	"accounts_name_unique":          "já existe uma conta com esse nome",
 }
 
 // writeDBError traduz erro do Postgres em resposta HTTP. O que não for regra

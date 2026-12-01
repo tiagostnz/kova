@@ -119,12 +119,16 @@ SELECT
     b.account_id  AS statement_account_id, -- conta do extrato, se veio de importação
     mb.account_id AS mirror_account_id,    -- o outro extrato onde o mesmo dinheiro apareceu
     t.reverses_id,                         -- este é o estorno de qual lançamento
-    EXISTS (SELECT 1 FROM transactions rv WHERE rv.reverses_id = t.id)::bool AS reversed
+    EXISTS (SELECT 1 FROM transactions rv WHERE rv.reverses_id = t.id)::bool AS reversed,
+    t.installment_plan_id,                 -- parcela de compra parcelada: qual compra
+    t.installment_number,                  -- e qual parcela
+    ip.installments AS installment_count   -- de quantas
 FROM transactions t
 JOIN postings p ON p.transaction_id = t.id
 JOIN accounts a ON a.id = p.account_id
 LEFT JOIN import_batches b ON b.id = t.import_batch_id
 LEFT JOIN import_batches mb ON mb.id = t.mirror_batch_id
+LEFT JOIN installment_plans ip ON ip.id = t.installment_plan_id
 WHERE t.household_id = $1
   AND t.occurred_on >= $2
   AND t.occurred_on < $3
@@ -150,6 +154,9 @@ type ListPostingsInPeriodRow struct {
 	MirrorAccountID    *uuid.UUID `json:"mirror_account_id"`
 	ReversesID         *uuid.UUID `json:"reverses_id"`
 	Reversed           bool       `json:"reversed"`
+	InstallmentPlanID  *uuid.UUID `json:"installment_plan_id"`
+	InstallmentNumber  *int16     `json:"installment_number"`
+	InstallmentCount   *int16     `json:"installment_count"`
 }
 
 // Lançamentos de um período, já com as linhas e o tipo de cada conta,
@@ -176,6 +183,9 @@ func (q *Queries) ListPostingsInPeriod(ctx context.Context, arg ListPostingsInPe
 			&i.MirrorAccountID,
 			&i.ReversesID,
 			&i.Reversed,
+			&i.InstallmentPlanID,
+			&i.InstallmentNumber,
+			&i.InstallmentCount,
 		); err != nil {
 			return nil, err
 		}
@@ -245,13 +255,17 @@ SELECT
     b.account_id  AS statement_account_id,
     mb.account_id AS mirror_account_id,
     t.reverses_id,
-    EXISTS (SELECT 1 FROM transactions rv WHERE rv.reverses_id = t.id)::bool AS reversed
+    EXISTS (SELECT 1 FROM transactions rv WHERE rv.reverses_id = t.id)::bool AS reversed,
+    t.installment_plan_id,
+    t.installment_number,
+    ip.installments AS installment_count
 FROM recent r
 JOIN transactions t ON t.id = r.id
 JOIN postings p ON p.transaction_id = t.id
 JOIN accounts a ON a.id = p.account_id
 LEFT JOIN import_batches b ON b.id = t.import_batch_id
 LEFT JOIN import_batches mb ON mb.id = t.mirror_batch_id
+LEFT JOIN installment_plans ip ON ip.id = t.installment_plan_id
 ORDER BY t.occurred_on DESC, t.id DESC, p.amount_cents DESC
 `
 
@@ -274,6 +288,9 @@ type ListRecentPostingsRow struct {
 	MirrorAccountID    *uuid.UUID `json:"mirror_account_id"`
 	ReversesID         *uuid.UUID `json:"reverses_id"`
 	Reversed           bool       `json:"reversed"`
+	InstallmentPlanID  *uuid.UUID `json:"installment_plan_id"`
+	InstallmentNumber  *int16     `json:"installment_number"`
+	InstallmentCount   *int16     `json:"installment_count"`
 }
 
 // Os últimos @lim lançamentos até @as_of (hoje), já com as linhas. O LIMIT vale
@@ -301,6 +318,9 @@ func (q *Queries) ListRecentPostings(ctx context.Context, arg ListRecentPostings
 			&i.MirrorAccountID,
 			&i.ReversesID,
 			&i.Reversed,
+			&i.InstallmentPlanID,
+			&i.InstallmentNumber,
+			&i.InstallmentCount,
 		); err != nil {
 			return nil, err
 		}
@@ -347,6 +367,7 @@ SELECT
     t.occurred_on,
     t.description,
     t.reverses_id,
+    t.installment_plan_id,
     EXISTS (SELECT 1 FROM transactions rv WHERE rv.reverses_id = t.id)::bool AS reversed
 FROM transactions t
 WHERE t.id = $1
@@ -360,15 +381,16 @@ type LockTransactionForReversalParams struct {
 }
 
 type LockTransactionForReversalRow struct {
-	Source      string     `json:"source"`
-	OccurredOn  time.Time  `json:"occurred_on"`
-	Description string     `json:"description"`
-	ReversesID  *uuid.UUID `json:"reverses_id"`
-	Reversed    bool       `json:"reversed"`
+	Source            string     `json:"source"`
+	OccurredOn        time.Time  `json:"occurred_on"`
+	Description       string     `json:"description"`
+	ReversesID        *uuid.UUID `json:"reverses_id"`
+	InstallmentPlanID *uuid.UUID `json:"installment_plan_id"`
+	Reversed          bool       `json:"reversed"`
 }
 
-// Trava o lançamento pra desfazer e diz se pode: só manual, que não é estorno e
-// que ainda não foi desfeito.
+// Trava o lançamento pra desfazer e diz se pode: só manual, que não é estorno,
+// que ainda não foi desfeito e que não é parcela (parcela se desfaz com a compra toda).
 func (q *Queries) LockTransactionForReversal(ctx context.Context, arg LockTransactionForReversalParams) (LockTransactionForReversalRow, error) {
 	row := q.db.QueryRow(ctx, lockTransactionForReversal, arg.ID, arg.HouseholdID)
 	var i LockTransactionForReversalRow
@@ -377,6 +399,7 @@ func (q *Queries) LockTransactionForReversal(ctx context.Context, arg LockTransa
 		&i.OccurredOn,
 		&i.Description,
 		&i.ReversesID,
+		&i.InstallmentPlanID,
 		&i.Reversed,
 	)
 	return i, err
