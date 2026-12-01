@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/golang-jwt/jwt/v5"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"financas/api/internal/db"
@@ -22,6 +24,52 @@ import (
 type testAPI struct {
 	t   *testing.T
 	srv *httptest.Server
+	// Quem está "logado" nas chamadas (o sub do token) e com que segredo assinar.
+	subject string
+	secret  []byte
+	now     func() time.Time
+}
+
+// testNow é o "agora" fixo da API nos testes: 24/11/2026 às 23h em Brasília (já é
+// dia 25 em UTC).
+func testNow() time.Time { return time.Date(2026, 11, 25, 2, 0, 0, 0, time.UTC) }
+
+// token assina o que o servidor do Next mandaria pra essa pessoa.
+func (a *testAPI) token() string {
+	now := a.now()
+	tok := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.RegisteredClaims{
+		Subject:   a.subject,
+		Issuer:    tokenIssuer,
+		Audience:  jwt.ClaimStrings{tokenAudience},
+		IssuedAt:  jwt.NewNumericDate(now),
+		ExpiresAt: jwt.NewNumericDate(now.Add(5 * time.Minute)),
+	})
+	s, err := tok.SignedString(a.secret)
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	return s
+}
+
+// as faz login como outra pessoa (nova a cada chamada), no mesmo servidor. Ela já
+// passa pelo primeiro login (POST /me) e ganha o espaço pessoal.
+func (a *testAPI) as(name string) *testAPI {
+	a.t.Helper()
+	other := *a
+	other.subject = "test:" + uuid.NewString()
+	other.register(name)
+	return &other
+}
+
+// register é o primeiro login. Apagar a pessoa no fim apaga o espaço pessoal dela.
+func (a *testAPI) register(name string) meJSON {
+	a.t.Helper()
+	var me meJSON
+	if code := a.do("POST", "/me", map[string]any{"name": name}, &me); code != http.StatusOK {
+		a.t.Fatalf("POST /me: status %d", code)
+	}
+	a.t.Cleanup(func() { deleteUser(a.t, me.ID.String()) })
+	return me
 }
 
 func newTestAPI(t *testing.T) *testAPI {
@@ -48,13 +96,15 @@ func newTestAPI(t *testing.T) *testAPI {
 	t.Cleanup(pool.Close)
 
 	loc, _ := time.LoadLocation("America/Sao_Paulo")
-	s := New(pool, loc)
-	// "Hoje" fixo: 24/11/2026 às 23h em Brasília (já é dia 25 em UTC).
-	s.now = func() time.Time { return time.Date(2026, 11, 25, 2, 0, 0, 0, time.UTC) }
+	secret := []byte(uuid.NewString() + uuid.NewString())
+	s := New(pool, loc, secret)
+	s.now = testNow
 
 	srv := httptest.NewServer(s.Routes())
 	t.Cleanup(srv.Close)
-	return &testAPI{t: t, srv: srv}
+	api := &testAPI{t: t, srv: srv, subject: "test:" + uuid.NewString(), secret: secret, now: testNow}
+	api.register("Tiago")
+	return api
 }
 
 // do faz a requisição e decodifica a resposta em out (se não for nil).
@@ -70,6 +120,7 @@ func (a *testAPI) do(method, path string, body any, out any) int {
 	if err != nil {
 		a.t.Fatal(err)
 	}
+	req.Header.Set("Authorization", "Bearer "+a.token())
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
 		a.t.Fatal(err)
@@ -172,7 +223,7 @@ func TestDadosDaTelaInicial(t *testing.T) {
 	base := "/households/" + casa
 	t.Cleanup(func() { deleteHousehold(t, casa) })
 
-	var h householdJSON
+	var h spaceJSON
 	if code := api.do("GET", base, nil, &h); code != http.StatusOK || h.Name != "Casa do Tiago" || h.PayDay == nil || *h.PayDay != 5 {
 		t.Fatalf("buscar casa: status %d, %+v", code, h)
 	}
@@ -286,5 +337,19 @@ func deleteHousehold(t *testing.T, id string) {
 	defer conn.Close()
 	if _, err := conn.Exec(`DELETE FROM households WHERE id = $1`, id); err != nil {
 		t.Log(fmt.Errorf("limpar casa %s: %w", id, err))
+	}
+}
+
+// deleteUser apaga a pessoa de teste; o espaço pessoal dela vai junto (cascade).
+func deleteUser(t *testing.T, id string) {
+	t.Helper()
+	conn, err := db.Open(context.Background(), os.Getenv("DATABASE_URL"))
+	if err != nil {
+		t.Log(err)
+		return
+	}
+	defer conn.Close()
+	if _, err := conn.Exec(`DELETE FROM users WHERE id = $1`, id); err != nil {
+		t.Log(fmt.Errorf("limpar pessoa %s: %w", id, err))
 	}
 }

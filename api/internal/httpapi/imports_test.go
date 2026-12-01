@@ -25,6 +25,7 @@ func (a *testAPI) upload(path, accountID string, file []byte, choices map[string
 
 	req, _ := http.NewRequest("POST", a.srv.URL+path, &body)
 	req.Header.Set("Content-Type", mw.FormDataContentType())
+	req.Header.Set("Authorization", "Bearer "+a.token())
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
 		a.t.Fatal(err)
