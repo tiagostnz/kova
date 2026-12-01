@@ -10,6 +10,7 @@ import { revalidatePath } from "next/cache"
 import type { ActionResult } from "@/lib/action-result"
 import { ApiError, apiPost } from "@/lib/api/client"
 import { todayISO } from "@/lib/dates"
+import { activeSpaceId } from "@/lib/session"
 import { ENTRY_KINDS, entrySpec, validateEntry, type EntryKind } from "@/lib/entry-form"
 import { MAX_INPUT_CENTS } from "@/lib/money"
 
@@ -33,8 +34,8 @@ export type NewEntry = {
 }
 
 export async function createEntry(input: NewEntry): Promise<ActionResult<null>> {
-  const householdId = process.env.KOVA_HOUSEHOLD_ID
-  if (!householdId) return { ok: false, message: "Lançar precisa da API ligada (KOVA_HOUSEHOLD_ID)." }
+  const householdId = await activeSpaceId()
+  if (!householdId) return { ok: false, message: "Lançar não funciona com os dados de exemplo." }
 
   if (
     !ENTRY_KINDS.includes(input.kind) ||

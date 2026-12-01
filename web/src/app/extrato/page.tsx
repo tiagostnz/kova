@@ -94,7 +94,7 @@ export default async function ExtratoPage(props: PageProps<"/extrato">) {
         </p>
       )}
 
-      {data.mode === "api" && unclassified.length > 0 && (
+      {data.canWrite && unclassified.length > 0 && (
         <Link
           href={onlyUnclassified ? href(data.month) : href(data.month, FILTER_UNCLASSIFIED)}
           className="flex items-center gap-3 rounded-xl ink-border border-border bg-highlight px-4 py-3 text-sm text-highlight-foreground"
@@ -110,7 +110,7 @@ export default async function ExtratoPage(props: PageProps<"/extrato">) {
       )}
 
       {data.mode === "mock" && (
-        <p className="text-xs text-muted-foreground">Dados de exemplo: pra reclassificar, ligue a API (KOVA_HOUSEHOLD_ID).</p>
+        <p className="text-xs text-muted-foreground">Dados de exemplo (KOVA_MOCK=1): pra corrigir, entre com a sua conta.</p>
       )}
 
       {shown.length === 0 ? (
@@ -138,7 +138,7 @@ export default async function ExtratoPage(props: PageProps<"/extrato">) {
                   t={t}
                   byId={byId}
                   accounts={data.accounts}
-                  editable={data.mode === "api"}
+                  editable={data.canWrite}
                   today={data.today}
                 />
               ))}

@@ -7,12 +7,13 @@ import { revalidatePath } from "next/cache"
 
 import type { ActionResult } from "@/lib/action-result"
 import { ApiError, apiPatch, apiPost } from "@/lib/api/client"
+import { activeSpaceId } from "@/lib/session"
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export async function recategorize(transactionId: string, accountId: string): Promise<ActionResult<null>> {
-  const householdId = process.env.KOVA_HOUSEHOLD_ID
-  if (!householdId) return { ok: false, message: "Reclassificar precisa da API ligada (KOVA_HOUSEHOLD_ID)." }
+  const householdId = await activeSpaceId()
+  if (!householdId) return { ok: false, message: "Reclassificar não funciona com os dados de exemplo." }
   if (!UUID.test(transactionId) || !UUID.test(accountId)) return { ok: false, message: "Categoria inválida." }
 
   try {
@@ -38,8 +39,8 @@ export async function recategorize(transactionId: string, accountId: string): Pr
  * anulam. Não tem "desfazer o desfazer": errou de novo, lança de novo.
  */
 export async function undoEntry(transactionId: string): Promise<ActionResult<null>> {
-  const householdId = process.env.KOVA_HOUSEHOLD_ID
-  if (!householdId) return { ok: false, message: "Desfazer precisa da API ligada (KOVA_HOUSEHOLD_ID)." }
+  const householdId = await activeSpaceId()
+  if (!householdId) return { ok: false, message: "Desfazer não funciona com os dados de exemplo." }
   if (!UUID.test(transactionId)) return { ok: false, message: "Lançamento inválido." }
 
   try {
@@ -63,8 +64,8 @@ export async function undoEntry(transactionId: string): Promise<ActionResult<nul
  * alguma parcela.
  */
 export async function undoPurchase(planId: string): Promise<ActionResult<null>> {
-  const householdId = process.env.KOVA_HOUSEHOLD_ID
-  if (!householdId) return { ok: false, message: "Desfazer precisa da API ligada (KOVA_HOUSEHOLD_ID)." }
+  const householdId = await activeSpaceId()
+  if (!householdId) return { ok: false, message: "Desfazer não funciona com os dados de exemplo." }
   if (!UUID.test(planId)) return { ok: false, message: "Compra inválida." }
 
   try {

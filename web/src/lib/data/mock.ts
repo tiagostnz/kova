@@ -1,5 +1,5 @@
 // Dados falsos no MESMO formato da API em Go. Usados quando não há casa configurada
-// (sem KOVA_HOUSEHOLD_ID): dá pra mexer no visual sem subir banco nem API.
+// (KOVA_MOCK=1): dá pra mexer no visual sem subir banco nem API.
 // As datas são relativas a hoje, pra tela sempre parecer "viva".
 
 import type { Account, Household, Transaction, UpcomingInstallment } from "@/lib/api/types"

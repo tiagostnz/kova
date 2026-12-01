@@ -1,10 +1,11 @@
 // Tudo que a tela inicial precisa, num lugar só.
 //
 // De onde vêm os dados:
-// - com KOVA_HOUSEHOLD_ID no web/.env.local: da API em Go (dados de verdade);
-// - sem ele: dos dados falsos (mock.ts), pra dar pra mexer no visual sem subir banco.
-// Se a casa estiver configurada e a API cair, a tela mostra erro. Nunca troca
-// em silêncio pro falso: número errado de dinheiro é pior que tela de erro.
+// - normalmente: da API em Go, do espaço aberto (o pessoal ou uma Casa);
+// - com KOVA_MOCK=1 no web/.env.local: dos dados falsos (mock.ts), pra mexer no
+//   visual sem login, banco nem API.
+// Se a API cair, a tela mostra erro. Nunca troca em silêncio pro falso: número errado
+// de dinheiro é pior que tela de erro.
 
 import "server-only"
 
@@ -14,6 +15,7 @@ import { apiGet } from "@/lib/api/client"
 import type { Account, Household, Transaction, UpcomingInstallment } from "@/lib/api/types"
 import { todayISO } from "@/lib/dates"
 import { computeHero, type Hero } from "@/lib/hero"
+import { isMockMode, requireViewer } from "@/lib/session"
 import { mockAccounts, mockHousehold, mockTransactions, mockUpcoming } from "./mock"
 
 export type HomeData = {
@@ -48,11 +50,10 @@ type Source = {
   upcoming: UpcomingInstallment[]
 }
 
-async function fromApi(householdId: string): Promise<Source> {
-  const base = `/households/${encodeURIComponent(householdId)}`
+async function fromApi(household: Household): Promise<Source> {
+  const base = `/households/${encodeURIComponent(household.id)}`
   // As buscas são independentes: em paralelo, a tela espera só a mais lenta.
-  const [household, accounts, recent, upcoming] = await Promise.all([
-    apiGet<Household>(base),
+  const [accounts, recent, upcoming] = await Promise.all([
     apiGet<Account[]>(`${base}/accounts`),
     apiGet<Transaction[]>(`${base}/transactions/recent?limit=${RECENT_LIMIT}`),
     apiGet<UpcomingInstallment[]>(`${base}/installments/upcoming`),
@@ -79,8 +80,8 @@ export async function getHomeData(devState?: DevState): Promise<HomeData> {
   if (state === "carregando") await new Promise((r) => setTimeout(r, 3000))
   if (state === "erro") throw new Error("Falha simulada ao buscar os dados da casa")
 
-  const householdId = process.env.KOVA_HOUSEHOLD_ID
-  const source = householdId ? await fromApi(householdId) : fromMock(today)
+  const viewer = isMockMode() ? null : await requireViewer()
+  const source = viewer ? await fromApi(viewer.space) : fromMock(today)
 
   let { accounts, recent, upcoming } = source
   let payDay = source.household.pay_day
@@ -106,8 +107,8 @@ export async function getHomeData(devState?: DevState): Promise<HomeData> {
   if (state === "sem-pagamento") payDay = null
 
   return {
-    // Ainda sem login (fase 1b): o nome vem do usuário logado quando ele existir.
-    userName: "Tiago",
+    // Nos dados falsos não tem login: o nome é o do exemplo.
+    userName: viewer?.firstName ?? "Tiago",
     today,
     hero: computeHero(accounts, payDay, today, upcoming),
     accounts,

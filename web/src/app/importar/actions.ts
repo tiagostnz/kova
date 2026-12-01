@@ -8,6 +8,7 @@ import { revalidatePath } from "next/cache"
 
 import type { ActionResult } from "@/lib/action-result"
 import { ApiError, apiPostForm } from "@/lib/api/client"
+import { activeSpaceId } from "@/lib/session"
 import type { ImportPreview, ImportResult } from "@/lib/api/types"
 
 const MAX_FILE_BYTES = 2 * 1024 * 1024
@@ -29,8 +30,8 @@ function toApiForm(form: FormData): FormData | string {
   return out
 }
 
-function householdPath(): string | null {
-  const id = process.env.KOVA_HOUSEHOLD_ID
+async function householdPath(): Promise<string | null> {
+  const id = await activeSpaceId()
   return id ? `/households/${encodeURIComponent(id)}` : null
 }
 
@@ -45,8 +46,8 @@ function failure(err: unknown): { ok: false; message: string } {
 }
 
 export async function previewImport(form: FormData): Promise<ActionResult<ImportPreview>> {
-  const base = householdPath()
-  if (!base) return { ok: false, message: "Importação precisa da API ligada (KOVA_HOUSEHOLD_ID)." }
+  const base = await householdPath()
+  if (!base) return { ok: false, message: "Importar não funciona com os dados de exemplo." }
   const body = toApiForm(form)
   if (typeof body === "string") return { ok: false, message: body }
   try {
@@ -57,8 +58,8 @@ export async function previewImport(form: FormData): Promise<ActionResult<Import
 }
 
 export async function confirmImport(form: FormData): Promise<ActionResult<ImportResult>> {
-  const base = householdPath()
-  if (!base) return { ok: false, message: "Importação precisa da API ligada (KOVA_HOUSEHOLD_ID)." }
+  const base = await householdPath()
+  if (!base) return { ok: false, message: "Importar não funciona com os dados de exemplo." }
   const body = toApiForm(form)
   if (typeof body === "string") return { ok: false, message: body }
   try {

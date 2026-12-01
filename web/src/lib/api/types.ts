@@ -9,6 +9,43 @@ export type Household = {
   pay_day: number | null
 }
 
+/**
+ * Um espaço: o pessoal ("personal", só seu) ou uma Casa ("shared", com outras pessoas).
+ * As rotas /households/{id}/... valem pros dois.
+ */
+export type Space = Household & {
+  kind: "personal" | "shared"
+  role: "admin" | "editor" | "viewer"
+}
+
+/** GET /me: quem está logado e os espaços dela (o pessoal primeiro). */
+export type Me = {
+  id: string
+  name: string
+  email: string | null
+  spaces: Space[]
+}
+
+/** Quem é da Casa. Só o nome: o e-mail de um não aparece pros outros. */
+export type Member = {
+  id: string
+  name: string
+  role: Space["role"]
+  is_me: boolean
+}
+
+export type Invite = {
+  /** Vai no link /convite/<token>. Só aparece na criação. */
+  token: string
+  expires_at: string
+}
+
+export type InvitePreview = {
+  household_id: string
+  household_name: string
+  invited_by: string | null
+}
+
 export type Account = {
   id: string
   name: string

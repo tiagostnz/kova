@@ -15,7 +15,11 @@ export default async function ImportarPage() {
       <ComingSoon
         icon={FileUp}
         title="Importar extrato"
-        description="A importação grava de verdade, então só funciona com a API ligada (KOVA_HOUSEHOLD_ID no web/.env.local)."
+        description={
+          data.reason === "viewer"
+            ? "Nesta Casa você só visualiza. Peça pra quem administra te deixar lançar."
+            : "A importação grava de verdade, então não funciona com os dados de exemplo (KOVA_MOCK=1)."
+        }
       />
     )
   }
