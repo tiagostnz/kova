@@ -133,9 +133,11 @@ erDiagram
         text description
         bigint total_cents
         smallint installments
-        date first_due_on
+        date first_due_on "dia da compra = 1ª parcela"
         uuid expense_account_id FK "categoria"
         uuid card_account_id FK "cartão"
+        text idempotency_key UK "clique duplo não cria duas"
+        timestamptz canceled_at "compra desfeita"
     }
     postings {
         uuid id PK
@@ -197,8 +199,20 @@ saldo das contas do dia a dia (ativos que não são caixinha)
 − quanto planeja guardar nas caixinhas este mês
 ```
 
-A fase 1a calcula só a primeira e a segunda linha. As outras dependem de recorrências e
-parcelas, que vêm depois.
+Hoje o Kova calcula as três primeiras linhas que não dependem de recorrência: o saldo, o
+cartão e as parcelas. Contas fixas e o plano das caixinhas vêm depois.
+
+- **Fatura**: o saldo devido nos cartões hoje (simplificação: tudo vence antes do pagamento).
+- **Parcelas**: as previstas (data depois de hoje) que caem **até o dia do pagamento,
+  inclusive**. As dos meses seguintes não entram na conta: aparecem embaixo como
+  "comprometido nos próximos meses". Descontar a compra inteira já derrubaria o herói por
+  um ano numa compra em 12x.
+- Quando a data de uma parcela chega, ela passa a contar no saldo do cartão. Como já
+  estava descontada como prevista, o herói não pula.
+- Sem dia do pagamento não tem ciclo: nenhuma parcela é descontada, todas são comprometido.
+
+A conta fica no front (`web/src/lib/hero.ts`, com teste), com as contas e
+`GET .../installments/upcoming`.
 
 ## Importação de extrato
 
@@ -264,7 +278,37 @@ quando os dois tiverem extrato.
   `mirrored`, e a API devolve `mirror_account_id` pro front saber.
 
 Ainda não faz: importar OFX, e casar lançamento **manual** com linha de extrato
-(conciliação). Hoje só importado casa com importado.
+(conciliação). Hoje casa importado com importado e, na fatura, a parcela lançada à mão
+(ver abaixo).
+
+## Compra parcelada no cartão
+
+Na aba "Saiu" do Lançar, quando a origem é um cartão, aparece "Em quantas vezes". De 2x
+pra cima (até 24x na tela; a API aceita até 48x), vira uma compra parcelada:
+
+- `POST /households/{id}/installment-plans` grava o plano (`installment_plans`) e **um
+  lançamento por parcela**, do cartão pra categoria, com `installment_plan_id` e
+  `installment_number`. A pessoa digita o valor total; os centavos que sobram vão na
+  última parcela (`api/internal/installment`, com teste).
+- **Datas**: a 1ª parcela cai no dia da compra, as outras no mesmo dia dos meses
+  seguintes. Compra no dia 31 tem parcela em 28/02: o dia é limitado ao fim do mês, sem
+  escorregar pro mês seguinte.
+- **Prevista**: parcela com data depois de hoje não entra no saldo nem nos totais do
+  Extrato. Na lista ela aparece mais clara, "prevista", e o mês mostra "mais R$ X em
+  parcelas previstas".
+- **Na fatura**: a linha "Loja Fone - Parcela 2/3" é reconhecida (`InstallmentOf`) e casa
+  com a parcela 2 de uma compra em 3x **neste cartão**. O valor pode diferir até 1 centavo
+  por parcela (arredondamento do banco), e aí vale o da fatura. Não se sabe ao certo que
+  data o banco põe na parcela, então vale até 40 dias da data prevista ou até 3 dias da
+  data da compra. A prévia começa em "É a parcela que já lancei"; casar guarda a chave da
+  linha em `mirror_key`, igual ao espelho, e importar de novo continua pulando.
+- **Desfazer**: `POST .../installment-plans/{plan}/cancel` desfaz **a compra toda**. As
+  parcelas que já caíram ganham estorno (como um lançamento à mão) e as previstas são
+  apagadas, porque ainda não aconteceram. Parcela solta não se desfaz (`installment`).
+  Se a fatura já mostrou alguma parcela, a compra existe no banco e o Kova recusa
+  (`matched`).
+- Ainda não faz: compra parcelada que só aparece na fatura (sem ter sido lançada à mão)
+  não vira plano; cada parcela entra como um gasto normal no mês dela.
 
 ## Desfazer um lançamento feito à mão
 

@@ -89,7 +89,7 @@ Contas, categorias e caixinhas não usam emoji: o banco guarda uma **chave de í
 
 | Arquivo | O que é |
 |---|---|
-| `home/hero-card.tsx` | O herói "quanto dá pra gastar" e os 3 estados dele |
+| `home/hero-card.tsx` | O herói "quanto dá pra gastar" e os 3 estados dele; embaixo, o que já foi descontado e o comprometido em parcelas |
 | `count-up.tsx` | O número contando ao abrir a tela |
 | `progress-bar.tsx` | A barra com contorno que enche |
 | `home/savings-list.tsx` | As caixinhas |
@@ -123,6 +123,10 @@ depois `nubank-cartao.csv` no cartão.
 | `app/lancar/actions.ts` | Server Action que grava (confere tudo de novo antes de mandar pra API) |
 | `lib/entry-form.ts` | O que cada aba grava e quais contas aparecem em cada ponta (com teste) |
 | `lib/money.ts` (`parseBRL`) | Lê "30", "12,50", "1.234,56" em centavos, sem float (com teste) |
+| `lib/installments.ts` | "3x de R$ 33,33": a mesma divisão da API, só pra mostrar antes de salvar (com teste) |
+
+Gasto que sai do cartão ganha "Em quantas vezes". Em 2x ou mais vira compra parcelada: o
+valor vira "Valor total" e a data vira "Data da compra" (a 1ª parcela cai nesse dia).
 
 `/lancar?tipo=guardei` abre direto numa aba. Cada formulário manda uma chave única
 (`idempotency_key`): clique duplo em "Salvar" não grava duas vezes. Depois de salvar, a
@@ -134,7 +138,7 @@ tela fica pronta pro próximo, na mesma aba e com as mesmas contas.
 |---|---|
 | `app/extrato/page.tsx` | Mês, totais de entrou e saiu, lista por dia, aviso do que falta classificar |
 | `components/extrato/recategorize-control.tsx` | Trocar a categoria de um importado direto na linha |
-| `components/extrato/undo-control.tsx` | "Desfazer" de um lançamento feito à mão (pede confirmação na linha) |
+| `components/extrato/undo-control.tsx` | "Desfazer" de um lançamento feito à mão (pede confirmação na linha); numa parcela, "Desfazer compra" |
 | `lib/extrato.ts` | Regras sem tela: navegar meses, somar, agrupar por dia, achar "A classificar", o que dá pra desfazer (com teste) |
 | `lib/transaction-look.ts` | "Entrou / Saiu / Voltou / Saldo inicial": o mesmo jeito de mostrar na tela inicial e no Extrato |
 
