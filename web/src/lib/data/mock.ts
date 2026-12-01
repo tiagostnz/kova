@@ -2,7 +2,7 @@
 // (sem KOVA_HOUSEHOLD_ID): dá pra mexer no visual sem subir banco nem API.
 // As datas são relativas a hoje, pra tela sempre parecer "viva".
 
-import type { Account, Household, Transaction } from "@/lib/api/types"
+import type { Account, Household, Transaction, UpcomingInstallment } from "@/lib/api/types"
 import { addDays } from "@/lib/dates"
 import type { AccountIconKey } from "@/lib/icons"
 
@@ -63,6 +63,9 @@ export function mockTransactions(today: string): Transaction[] {
     mirror_account_id: null,
     reverses_id: null,
     reversed: false,
+    installment_plan_id: null,
+    installment_number: null,
+    installment_count: null,
   })
 
   return [
@@ -74,4 +77,18 @@ export function mockTransactions(today: string): Transaction[] {
     tx(3, "expense", 5490, "cartao", "lazer", "Cinema"),
     tx(4, "expense", 12750, "nubank", "comida", "Mercado"),
   ]
+}
+
+/** Um fone em 3x no cartão: duas parcelas ainda por vir. */
+export function mockUpcoming(today: string): UpcomingInstallment[] {
+  const parcela = (n: number, daysAhead: number): UpcomingInstallment => ({
+    transaction_id: `parcela-${n}`,
+    occurred_on: addDays(today, daysAhead),
+    description: "Fone",
+    installment_number: n,
+    installment_count: 3,
+    card_account_id: "cartao",
+    amount_cents: 15000,
+  })
+  return [parcela(2, 9), parcela(3, 39)]
 }

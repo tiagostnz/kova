@@ -54,6 +54,25 @@ export type Transaction = {
   reverses_id: string | null
   /** Lançamento à mão que foi desfeito: continua no histórico, mas não conta mais. */
   reversed: boolean
+  /**
+   * Parcela de compra parcelada: de qual compra, qual parcela e de quantas (2 de 3).
+   * Com data depois de hoje é prevista: ainda não caiu no cartão.
+   */
+  installment_plan_id: string | null
+  installment_number: number | null
+  installment_count: number | null
+}
+
+/** Parcela prevista (data depois de hoje), de GET .../installments/upcoming. */
+export type UpcomingInstallment = {
+  transaction_id: string
+  occurred_on: string // AAAA-MM-DD
+  description: string
+  installment_number: number
+  installment_count: number
+  card_account_id: string
+  /** Positivo: quanto a parcela vai pesar no cartão. */
+  amount_cents: number
 }
 
 // ---------------------------------------------------------------------------
@@ -73,6 +92,17 @@ export type ImportRow = {
   suggested_account_id: string | null
   /** Lançamento de outro extrato que parece ser o mesmo dinheiro (ex.: pagamento de fatura). */
   mirror: ImportMirror | null
+  /** Parcela lançada à mão que é esta linha "Parcela 2/3" da fatura. */
+  installment: ImportInstallment | null
+}
+
+export type ImportInstallment = {
+  transaction_id: string
+  /** Da compra, como foi lançada à mão. */
+  description: string
+  purchased_on: string // AAAA-MM-DD
+  installment_number: number
+  installment_count: number
 }
 
 export type ImportMirror = {
@@ -93,12 +123,14 @@ export type ImportPreview = {
   duplicates: number
   /** Das novas, quantas parecem já estar no Kova por outro extrato. */
   mirrors: number
+  /** Das novas, quantas são parcela de compra lançada à mão. */
+  installments: number
 }
 
 export type ImportResult = {
   batch_id: string | null
   imported: number
-  /** Casadas com um lançamento de outro extrato (não criaram nada novo). */
+  /** Casadas com um lançamento que já estava no Kova: de outro extrato ou parcela (não criaram nada novo). */
   linked: number
   skipped_existing: number
   skipped_by_you: number
