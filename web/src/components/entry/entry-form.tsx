@@ -4,6 +4,7 @@
 // O que cada aba grava e quais contas aparecem vem de lib/entry-form.ts (testado);
 // aqui é só a tela. Depois de salvar, o formulário fica pronto pro próximo, na mesma
 // aba e com as mesmas contas (quem lança à mão costuma lançar vários seguidos).
+// Gasto no cartão ganha o "Em quantas vezes": em 2x ou mais vira compra parcelada.
 
 import { CheckCircle2, LoaderCircle } from "lucide-react"
 import Link from "next/link"
@@ -11,11 +12,20 @@ import { useId, useRef, useState, useTransition } from "react"
 
 import { createEntry } from "@/app/lancar/actions"
 import type { Account } from "@/lib/api/types"
-import { ENTRY_KINDS, entrySpec, validateEntry, type EntryKind, type Side } from "@/lib/entry-form"
+import {
+  ENTRY_KINDS,
+  canSplit,
+  entrySpec,
+  validateEntry,
+  type EntryField,
+  type EntryKind,
+  type Side,
+} from "@/lib/entry-form"
+import { INSTALLMENT_OPTIONS, installmentHint } from "@/lib/installments"
 import { formatBRL, parseBRL } from "@/lib/money"
 import { cn } from "@/lib/utils"
 
-type Field = "amount" | "from" | "to" | "date"
+type Field = EntryField
 
 const field =
   "w-full rounded-lg ink-border border-border bg-card px-3 py-2.5 text-sm text-card-foreground aria-[invalid=true]:border-destructive"
@@ -43,6 +53,7 @@ export function EntryForm({ accounts, today, initialKind }: { accounts: Account[
   const [amount, setAmount] = useState("")
   const [description, setDescription] = useState("")
   const [occurredOn, setOccurredOn] = useState(today)
+  const [installments, setInstallments] = useState(1)
   const [requestId, setRequestId] = useState(() => crypto.randomUUID())
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({})
   const [serverError, setServerError] = useState<string | null>(null)
@@ -50,6 +61,10 @@ export function EntryForm({ accounts, today, initialKind }: { accounts: Account[
   const [pending, startTransition] = useTransition()
   const amountRef = useRef<HTMLInputElement>(null)
   const id = useId()
+  // Só aparece (e só vale) quando o gasto sai do cartão.
+  const splittable = canSplit(kind, fromId, accounts)
+  const n = splittable ? installments : 1
+  const previewCents = parseBRL(amount)
 
   function changeKind(next: EntryKind) {
     const nextSpec = entrySpec(next, accounts)
@@ -65,20 +80,21 @@ export function EntryForm({ accounts, today, initialKind }: { accounts: Account[
     setServerError(null)
     setSaved(null)
     const amountCents = parseBRL(amount)
-    const found = validateEntry({ kind, amountCents, fromId, toId, occurredOn, description }, today)
+    const found = validateEntry({ kind, amountCents, fromId, toId, occurredOn, description, installments: n }, today)
     setErrors(found)
     if (Object.keys(found).length > 0 || amountCents === null) {
       amountRef.current?.focus()
       return
     }
     startTransition(async () => {
-      const res = await createEntry({ kind, amountCents, fromId, toId, occurredOn, description, requestId })
+      const res = await createEntry({ kind, amountCents, fromId, toId, occurredOn, description, installments: n, requestId })
       if (!res.ok) return setServerError(res.message)
       const to = spec.to.options.find((o) => o.value === toId)?.label
-      setSaved(`${spec.tab} ${formatBRL(amountCents)}${to ? ` · ${to}` : ""}`)
-      // Pronto pro próximo: valor e descrição limpos, chave nova (é outro lançamento).
+      setSaved(`${spec.tab} ${formatBRL(amountCents)}${n > 1 ? ` em ${n}x` : ""}${to ? ` · ${to}` : ""}`)
+      // Pronto pro próximo: valor e descrição limpos, à vista, chave nova (é outro lançamento).
       setAmount("")
       setDescription("")
+      setInstallments(1)
       setRequestId(crypto.randomUUID())
       amountRef.current?.focus()
     })
@@ -135,7 +151,7 @@ export function EntryForm({ accounts, today, initialKind }: { accounts: Account[
       ) : (
         <>
           <label className="flex flex-col gap-1.5 text-sm font-medium">
-            Valor
+            {n > 1 ? "Valor total" : "Valor"}
             <span className="relative">
               <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground" aria-hidden>
                 R$
@@ -160,6 +176,30 @@ export function EntryForm({ accounts, today, initialKind }: { accounts: Account[
             <AccountSelect side={spec.to} value={toId} onChange={setToId} extra={invalid("to")} error={errorOf("to")} />
           </div>
 
+          {splittable && (
+            <label className="flex flex-col gap-1.5 text-sm font-medium sm:max-w-56">
+              Em quantas vezes
+              <select
+                value={installments}
+                onChange={(e) => setInstallments(Number(e.target.value))}
+                className={field}
+                {...invalid("installments")}
+              >
+                {INSTALLMENT_OPTIONS.map((k) => (
+                  <option key={k} value={k}>
+                    {k === 1 ? "À vista" : `${k}x`}
+                  </option>
+                ))}
+              </select>
+              {n > 1 && previewCents !== null && previewCents >= n && (
+                <span className="text-xs font-normal text-muted-foreground">
+                  {installmentHint(previewCents, n)}
+                </span>
+              )}
+              {errorOf("installments")}
+            </label>
+          )}
+
           <label className="flex flex-col gap-1.5 text-sm font-medium">
             <span>
               Descrição <span className="font-normal text-muted-foreground">(opcional)</span>
@@ -174,7 +214,7 @@ export function EntryForm({ accounts, today, initialKind }: { accounts: Account[
           </label>
 
           <label className="flex flex-col gap-1.5 text-sm font-medium sm:max-w-56">
-            Quando
+            {n > 1 ? "Data da compra" : "Quando"}
             <input
               type="date"
               value={occurredOn}
@@ -183,6 +223,11 @@ export function EntryForm({ accounts, today, initialKind }: { accounts: Account[
               className={field}
               {...invalid("date")}
             />
+            {n > 1 && (
+              <span className="text-xs font-normal text-muted-foreground">
+                A 1ª parcela entra nesse dia; as outras, no mesmo dia dos meses seguintes.
+              </span>
+            )}
             {errorOf("date")}
           </label>
 

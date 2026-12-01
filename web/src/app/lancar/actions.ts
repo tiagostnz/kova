@@ -2,6 +2,7 @@
 
 // Gravar um lançamento feito à mão. Roda no servidor do Next e chama a API em Go,
 // que confere de novo se as contas servem pra esse tipo (ledger.Build).
+// Gasto no cartão em mais de 1x vira uma compra parcelada (uma parcela por mês).
 // Tudo que chega aqui veio do navegador: valida antes de repassar.
 
 import { revalidatePath } from "next/cache"
@@ -22,6 +23,8 @@ export type NewEntry = {
   toId: string
   occurredOn: string
   description: string
+  /** Em quantas vezes no cartão; 1 = à vista. */
+  installments: number
   /**
    * Gerado quando o formulário abre. Clicar duas vezes em "Salvar" (ou a rede repetir
    * o pedido) manda a mesma chave, e a API não grava duas vezes.
@@ -50,18 +53,32 @@ export async function createEntry(input: NewEntry): Promise<ActionResult<null>> 
   const first = Object.values(errors)[0]
   if (first) return { ok: false, message: first }
 
-  // O tipo vem da aba ("guardei" é transferência), não do navegador.
-  const type = entrySpec(input.kind, []).type
+  const base = `/households/${encodeURIComponent(householdId)}`
+  const idempotency_key = `manual:${input.requestId}`
   try {
-    await apiPost(`/households/${encodeURIComponent(householdId)}/transactions`, {
-      type,
-      amount_cents: input.amountCents,
-      from_account_id: input.fromId,
-      to_account_id: input.toId,
-      occurred_on: input.occurredOn,
-      description,
-      idempotency_key: `manual:${input.requestId}`,
-    })
+    if (input.installments > 1) {
+      // A API confere que a origem é cartão e o destino é categoria de gasto.
+      await apiPost(`${base}/installment-plans`, {
+        description,
+        total_cents: input.amountCents,
+        installments: input.installments,
+        purchased_on: input.occurredOn,
+        card_account_id: input.fromId,
+        expense_account_id: input.toId,
+        idempotency_key,
+      })
+    } else {
+      await apiPost(`${base}/transactions`, {
+        // O tipo vem da aba ("guardei" é transferência), não do navegador.
+        type: entrySpec(input.kind, []).type,
+        amount_cents: input.amountCents,
+        from_account_id: input.fromId,
+        to_account_id: input.toId,
+        occurred_on: input.occurredOn,
+        description,
+        idempotency_key,
+      })
+    }
     revalidatePath("/")
     revalidatePath("/extrato")
     return { ok: true, data: null }

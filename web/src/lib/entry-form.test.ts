@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import type { Account } from "@/lib/api/types"
 
-import { entrySpec, parseKind, validateEntry, type EntryInput } from "./entry-form"
+import { canSplit, entrySpec, parseKind, validateEntry, type EntryInput } from "./entry-form"
 
 const acc = (id: string, kind: Account["kind"], extra: Partial<Account> = {}): Account => ({
   id,
@@ -77,7 +77,15 @@ describe("parseKind", () => {
 })
 
 describe("validateEntry", () => {
-  const ok: EntryInput = { kind: "saiu", amountCents: 3000, fromId: "Nubank", toId: "Comida", occurredOn: "2026-11-30", description: "" }
+  const ok: EntryInput = {
+    kind: "saiu",
+    amountCents: 3000,
+    fromId: "Nubank",
+    toId: "Comida",
+    occurredOn: "2026-11-30",
+    description: "",
+    installments: 1,
+  }
 
   it("passa quando está tudo certo", () => {
     expect(validateEntry(ok, "2026-11-30")).toEqual({})
@@ -88,5 +96,22 @@ describe("validateEntry", () => {
     expect(validateEntry({ ...ok, fromId: "" }, "2026-11-30").from).toBeDefined()
     expect(validateEntry({ ...ok, toId: "Nubank" }, "2026-11-30").to).toMatch(/diferentes/)
     expect(validateEntry({ ...ok, occurredOn: "2026-12-01" }, "2026-11-30").date).toMatch(/depois de hoje/)
+  })
+
+  it("parcelado: só gasto, de 1x a 24x, com pelo menos 1 centavo por parcela", () => {
+    expect(validateEntry({ ...ok, installments: 12 }, "2026-11-30")).toEqual({})
+    expect(validateEntry({ ...ok, installments: 0 }, "2026-11-30").installments).toBeDefined()
+    expect(validateEntry({ ...ok, installments: 25 }, "2026-11-30").installments).toBeDefined()
+    expect(validateEntry({ ...ok, installments: 2.5 }, "2026-11-30").installments).toBeDefined()
+    expect(validateEntry({ ...ok, kind: "entrou", installments: 3 }, "2026-11-30").installments).toMatch(/cartão/)
+    expect(validateEntry({ ...ok, amountCents: 2, installments: 3 }, "2026-11-30").amount).toMatch(/3x/)
+  })
+})
+
+describe("canSplit", () => {
+  it("só gasto que sai do cartão", () => {
+    expect(canSplit("saiu", "Cartão", accounts)).toBe(true)
+    expect(canSplit("saiu", "Nubank", accounts)).toBe(false)
+    expect(canSplit("transferi", "Cartão", accounts)).toBe(false)
   })
 })

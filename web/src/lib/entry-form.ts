@@ -85,6 +85,14 @@ function missingText(kind: EntryKind): string {
   }
 }
 
+/** Gasto no cartão pode ser parcelado; no débito, no Pix ou no dinheiro, não. */
+export function canSplit(kind: EntryKind, fromId: string, accounts: Account[]): boolean {
+  return kind === "saiu" && accounts.some((a) => a.id === fromId && a.kind === "liability")
+}
+
+/** Até quantas vezes a tela deixa parcelar (a API aceita até 48). */
+export const MAX_INSTALLMENTS = 24
+
 export type EntryInput = {
   kind: EntryKind
   amountCents: number | null
@@ -92,17 +100,26 @@ export type EntryInput = {
   toId: string
   occurredOn: string
   description: string
+  /** Em quantas vezes no cartão; 1 = à vista. */
+  installments: number
 }
 
+export type EntryField = "amount" | "from" | "to" | "date" | "installments"
+
 /** Erros por campo, já no texto da tela. Vazio = pode mandar. */
-export function validateEntry(input: EntryInput, today: string): Partial<Record<"amount" | "from" | "to" | "date", string>> {
-  const errors: Partial<Record<"amount" | "from" | "to" | "date", string>> = {}
+export function validateEntry(input: EntryInput, today: string): Partial<Record<EntryField, string>> {
+  const errors: Partial<Record<EntryField, string>> = {}
+  const n = input.installments
+  if (!Number.isInteger(n) || n < 1 || n > MAX_INSTALLMENTS) errors.installments = "Escolha em quantas vezes."
+  else if (n > 1 && input.kind !== "saiu") errors.installments = "Só gasto no cartão é parcelado."
+
   if (input.amountCents === null) errors.amount = "Digite um valor, tipo 30 ou 12,50."
+  else if (n > 1 && input.amountCents < n) errors.amount = `Valor pequeno demais pra dividir em ${n}x.`
   if (!input.fromId) errors.from = "Escolha de onde."
   if (!input.toId) errors.to = "Escolha pra onde."
   else if (input.fromId === input.toId) errors.to = "Origem e destino precisam ser diferentes."
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.occurredOn)) errors.date = "Escolha a data."
-  // Lançamento futuro é "previsto" (parcela). À mão, só até hoje por enquanto.
+  // Futuro é "previsto": só as próximas parcelas de uma compra (que já aconteceu).
   else if (input.occurredOn > today) errors.date = "A data não pode ser depois de hoje."
   return errors
 }
