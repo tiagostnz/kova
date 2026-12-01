@@ -53,9 +53,26 @@ export function HeroCard({ hero, today }: { hero: Hero; today: string }) {
         </div>
       )}
 
-      {hero.owedOnCardsCents > 0 && hero.status === "ok" && (
+      {hero.status === "ok" && (hero.owedOnCardsCents > 0 || hero.installmentsInCycleCents > 0) && (
         <p className="mt-3 text-xs text-muted-foreground">
-          Já descontando <Money cents={hero.owedOnCardsCents} /> da fatura do cartão.
+          Já descontando{" "}
+          {hero.owedOnCardsCents > 0 && (
+            <>
+              <Money cents={hero.owedOnCardsCents} /> da fatura do cartão
+            </>
+          )}
+          {hero.owedOnCardsCents > 0 && hero.installmentsInCycleCents > 0 && " e "}
+          {hero.installmentsInCycleCents > 0 && (
+            <>
+              <Money cents={hero.installmentsInCycleCents} /> de parcelas até dia {payDay}
+            </>
+          )}
+          .
+        </p>
+      )}
+      {hero.committedLaterCents > 0 && (
+        <p className="mt-1 text-xs text-muted-foreground">
+          Comprometido nos próximos meses: <Money cents={hero.committedLaterCents} /> em parcelas.
         </p>
       )}
     </section>

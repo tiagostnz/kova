@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import type { Account } from "@/lib/api/types"
+import type { Account, UpcomingInstallment } from "@/lib/api/types"
 import { relativeDayLabel, todayISO } from "./dates"
 import { computeHero, nextPayday } from "./hero"
 
@@ -83,6 +83,33 @@ describe("computeHero", () => {
     const hero = computeHero(contas, null, "2026-11-21")
     expect(hero.status).toBe("no_payday")
     expect(hero.nextPayday).toBeNull()
+  })
+
+  describe("parcelas previstas", () => {
+    const parcela = (occurred_on: string, amount_cents: number): UpcomingInstallment => ({
+      transaction_id: crypto.randomUUID(),
+      occurred_on,
+      description: "Fone",
+      installment_number: 2,
+      installment_count: 3,
+      card_account_id: "cartao",
+      amount_cents,
+    })
+    const previstas = [parcela("2026-12-03", 15000), parcela("2026-12-05", 5000), parcela("2027-01-03", 15000)]
+
+    it("desconta as que caem até o pagamento (inclusive no dia) e guarda o resto como comprometido", () => {
+      const hero = computeHero(contas, 5, "2026-11-21", previstas)
+      expect(hero.installmentsInCycleCents).toBe(20000)
+      expect(hero.committedLaterCents).toBe(15000)
+      expect(hero.availableCents).toBe(124730 - 20000)
+      expect(hero.perDayCents).toBe(Math.floor((124730 - 20000) / 14))
+    })
+
+    it("sem dia de pagamento, nenhuma é descontada: todas são comprometido", () => {
+      const hero = computeHero(contas, null, "2026-11-21", previstas)
+      expect(hero.availableCents).toBe(124730)
+      expect(hero.committedLaterCents).toBe(35000)
+    })
   })
 })
 
