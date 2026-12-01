@@ -28,20 +28,28 @@ docker compose up -d
 cd api
 go run ./cmd/migrate
 
-# 4. Casa de exemplo (contas, caixinhas e lançamentos); imprime o id dela
-go run ./cmd/seed
+# 4. (Opcional) Casa de exemplo com contas, caixinhas e lançamentos, pra quem entrar
+#    como dev com o nome "Tiago"
+go run ./cmd/seed -dono dev:tiago
 
 # 5. API -> http://localhost:4000/health
-go run ./cmd/api
+#    KOVA_API_SECRET: um segredo de 32+ caracteres (openssl rand -base64 48), o mesmo
+#    que vai no web/.env.local
+KOVA_API_SECRET=... go run ./cmd/api
 
 # 6. Front -> http://localhost:3000
 cd ../web
-cp .env.example .env.local   # e cole o id da casa em KOVA_HOUSEHOLD_ID
+cp .env.example .env.local   # KOVA_API_SECRET (o mesmo), AUTH_SECRET e KOVA_DEV_LOGIN=1
 npm run dev
 ```
 
-Sem `KOVA_HOUSEHOLD_ID`, o front usa dados falsos e não precisa de banco nem de API.
-O front só fala com a API pelo servidor do Next: o navegador nunca chama a API direto.
+Na tela de entrar, use "Entrar como dev" (só existe em desenvolvimento) ou configure o
+Google ([docs/login-google.md](docs/login-google.md)). Pra ter dados de exemplo, rode
+`go run ./cmd/seed -dono dev:<seu nome>` no lugar do passo 4.
+
+Com `KOVA_MOCK=1` no `web/.env.local`, o front usa dados falsos e não precisa de login,
+banco nem API. O front só fala com a API pelo servidor do Next: o navegador nunca chama a
+API direto.
 
 ## API
 
@@ -60,6 +68,7 @@ participar de **Casas** (espaços compartilhados, por convite). As rotas
 | `GET` | `/me` | Quem está logado e os espaços dela (pessoal + Casas, com o papel) |
 | `POST` | `/households` | Cria uma Casa (`name`, `pay_day`); quem cria é admin |
 | `GET` | `/households/{id}` | Nome, tipo (`personal`/`shared`), dia do pagamento e seu papel |
+| `PATCH` | `/households/{id}` | Muda o dia do pagamento (e o nome, só da Casa); só admin |
 | `GET` | `/households/{id}/members` | Quem é da Casa (só o nome) |
 | `POST` | `/households/{id}/invites` | Link de convite pra Casa (só admin; vale 7 dias, uma vez) |
 | `POST` | `/invites/preview` | De quem é o convite (`token` no corpo, nunca na URL) |

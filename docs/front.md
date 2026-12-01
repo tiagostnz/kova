@@ -14,16 +14,32 @@ npm run dev            # http://localhost:3000
 
 | `web/.env.local` | A tela mostra |
 |---|---|
-| Sem `KOVA_HOUSEHOLD_ID` | Dados falsos (`src/lib/data/mock.ts`). Não precisa de banco nem de API: bom pra mexer só no visual. |
-| Com `KOVA_HOUSEHOLD_ID` | A casa de verdade, buscada na API em Go (`KOVA_API_URL`, padrão `http://localhost:4000`). |
+| `KOVA_MOCK=1` | Dados falsos (`src/lib/data/mock.ts`), sem login, banco nem API: bom pra mexer só no visual. |
+| Sem ele (normal) | Pede login (`/entrar`) e mostra o **espaço aberto** (o pessoal ou uma Casa), buscado na API em Go (`KOVA_API_URL`, padrão `http://localhost:4000`). |
 
-Pra ter uma casa de verdade: `docker compose up -d`, depois em `api/` rode
-`go run ./cmd/migrate`, `go run ./cmd/seed` (imprime o id) e `go run ./cmd/api`.
+Pra ter dados de verdade: `docker compose up -d`, depois em `api/` rode
+`go run ./cmd/migrate` e `go run ./cmd/api` (com `KOVA_API_SECRET`, veja o README).
+Entre pelo "Entrar como dev" e, se quiser dados de exemplo, rode
+`go run ./cmd/seed -dono dev:<seu nome>`: aparece uma "Casa de exemplo" no seletor.
 
-Quem busca é `src/lib/data/home.ts`, usando `src/lib/api/client.ts`, e **só no servidor**
+Quem busca é `src/lib/data/*.ts`, usando `src/lib/api/client.ts`, e **só no servidor**
 (`server-only`). O navegador nunca chama a API: sem CORS, a API continua presa em
-`localhost` e o id da casa não vaza. Se a casa está configurada e a API cai, aparece a
-tela de erro. Ela nunca troca em silêncio pros dados falsos.
+`localhost`, e o token de quem está logado e os ids dos espaços não vazam. Se a API cai,
+aparece a tela de erro. Ela nunca troca em silêncio pros dados falsos.
+
+## Login e espaços
+
+| Arquivo | O que é |
+|---|---|
+| `src/auth.ts` | Auth.js: Google e "Entrar como dev" (só em desenvolvimento, com `KOVA_DEV_LOGIN=1`). No primeiro login chama `POST /me`. |
+| `src/lib/api/raw.ts` | Assina o token de 5 minutos pra API (`KOVA_API_SECRET`) e faz a chamada |
+| `src/lib/session.ts` | Quem está logado e qual espaço está aberto (cookie `kova_espaco`; a API é quem confere se pode) |
+| `components/app-shell/space-switcher.tsx` | O seletor "Meu / Casa" no topo |
+| `app/entrar/page.tsx` | Tela de entrar |
+| `app/casa/page.tsx` | O espaço aberto: dia do pagamento, quem é da Casa, convidar, criar Casa, sair |
+| `app/convite/[token]/page.tsx` | O link de convite: "Fulano te chamou pra Casa X" e "Entrar na Casa" |
+
+Configurar o Google: [login-google.md](login-google.md).
 
 ## Mudar o visual do app inteiro: `web/src/app/globals.css`
 
@@ -107,7 +123,7 @@ Contas, categorias e caixinhas não usam emoji: o banco guarda uma **chave de í
 | `app/importar/actions.ts` | Server Actions que repassam o arquivo pra API (o navegador nunca chama a API) |
 | `lib/import-options.ts` | Quais contas recebem extrato e as opções de categoria de cada linha (com teste) |
 
-Só funciona com a API ligada (`KOVA_HOUSEHOLD_ID`): importar grava de verdade. Pra testar
+Não funciona com os dados falsos (`KOVA_MOCK=1`): importar grava de verdade. Pra testar
 sem um extrato seu, use os arquivos inventados em `api/internal/importer/testdata/`.
 
 Quando uma linha já está no Kova por **outro** extrato (o pagamento de fatura aparece na
