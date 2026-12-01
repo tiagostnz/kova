@@ -51,15 +51,17 @@ type ImportBatch struct {
 }
 
 type InstallmentPlan struct {
-	ID               uuid.UUID `json:"id"`
-	HouseholdID      uuid.UUID `json:"household_id"`
-	Description      string    `json:"description"`
-	TotalCents       int64     `json:"total_cents"`
-	Installments     int16     `json:"installments"`
-	FirstDueOn       time.Time `json:"first_due_on"`
-	ExpenseAccountID uuid.UUID `json:"expense_account_id"`
-	CardAccountID    uuid.UUID `json:"card_account_id"`
-	CreatedAt        time.Time `json:"created_at"`
+	ID               uuid.UUID  `json:"id"`
+	HouseholdID      uuid.UUID  `json:"household_id"`
+	Description      string     `json:"description"`
+	TotalCents       int64      `json:"total_cents"`
+	Installments     int16      `json:"installments"`
+	FirstDueOn       time.Time  `json:"first_due_on"`
+	ExpenseAccountID uuid.UUID  `json:"expense_account_id"`
+	CardAccountID    uuid.UUID  `json:"card_account_id"`
+	CreatedAt        time.Time  `json:"created_at"`
+	IdempotencyKey   *string    `json:"idempotency_key"`
+	CanceledAt       *time.Time `json:"canceled_at"`
 }
 
 type Posting struct {
